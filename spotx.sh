@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
-buildVer="1.3.10.2586.g81a118a22460"
-rollbackVer="1.3.9.2055.g806b5b278de8"
+buildVer="1.3.11.2657.gab535a3f4acc"
+rollbackVer="1.3.10.2586.g81a118a22460"
 
-latestB_X="403"
-latestB_A="403"
-rollbackB_X="330"
-rollbackB_A="330"
+latestB_X="563"
+latestB_A="563"
+rollbackB_X="403"
+rollbackB_A="403"
 
 clr='\033[0m'
 green='\033[0;32m'
@@ -23,7 +23,7 @@ esac
 runtime_state_init() {
   unset macRecoveryDir macRecoveryTarget macRecoveryReady macRecoveryIdentity macRecoveryOriginal \
     macRecoveryCommitted macRecoveryFingerprint macRecoveryCandidateIdentity macWriteProbe \
-    macInstallTemp macInstallTarget macInstallSource workDir copyTempDir spaTempDir xpuiTempCreated \
+    macInstallTemp macInstallTarget macInstallSource workDir debTempDir copyTempDir spaTempDir xpuiTempCreated \
     targetAppPath targetAppBinary targetAppBak targetXpuiPath targetXpuiSpa targetXpuiBak \
     protectedInstall stagedInstall cleanAB detectedClientVer backupBuild backupCreated clientLockPaths clientLockTargets
   runtimePid=$$
@@ -61,45 +61,45 @@ show_help() {
 }
 
 latestA_X=$(printf "%s" \
-  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTc2OTA0ODQsIm5iZiI6" \
-  "MTc5NTA5ODQ4NCwicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gteDg2XzY0L3Nw" \
-  "b3RpZnktYXV0b3VwZGF0ZS0xLjMuMTAuMjU4Ni5nODFhMTE4YTIyNDYwLTQwMy50" \
-  "YnoifQ.g-2bLvjdAxdHDCPHzl-2HHU8g1bgN_GZc5gmbldvzj0gjhFnUecFCJiyf" \
-  "75JqRimzrisxLiHGmal3LVqiplSdaXgsxbK77YBMvy03pqtPwnKbdYvcXBVteCWr" \
-  "qYX4eND_Cts1Ms2zWETBE9v2MLylhgtxG_aGBA2jb2pyRGZWTMSlYpVF-EF5DWxP" \
-  "-X16fPWDGZdjsBxeekvVepvFHZ_gY0vzhPXH7qFRVaO75C1EtdA-1_W5ui_v4wsG" \
-  "fX0T_ij4mJ9cWuTijQHd6hLvPbjb2QCvVClLSkyhulIW1macUkt7AfMVjKr8o9fF" \
-  "Jd6IwOlql8k4-UxEUFgbqQkd65DQQ")
+  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTg0ODI0ODMsIm5iZiI6" \
+  "MTc5NTg5MDQ4MywicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gteDg2XzY0L3Nw" \
+  "b3RpZnktYXV0b3VwZGF0ZS0xLjMuMTEuMjY1Ny5nYWI1MzVhM2Y0YWNjLTU2My50" \
+  "YnoifQ.skC-t7edotr6o0A86hD39fFiNv1D5jWt0OexVv-f0tc7SkfAMKmMGAycv" \
+  "RSeJWURLe6Qd2uSeIVzAKud-3i82KXDe2asPQ18rOFGNEmlo6_TxGkwuWX-3YPq8" \
+  "bdkxqScLoTjbr3QXxfWDAOlfRH4wHDOPlBeKHCl7agyM_TPn8DtnCiXtZ4WtGrWa" \
+  "Bsp3k7sRv1ltAOlXPv5zJTIiQiGsz4tFam_s7uq_vokD_P_0ARWV8uLGng7L_RdR" \
+  "Wa7s-ji-Mkyjkt4NFMQu6LagErqSwMWv_b4fpxsnoUpSWF6z0ZPah6AXPe8RZqdN" \
+  "qbxYQvsb-eTORK5pTEC-XfOaNlnMQ")
 latestA_A=$(printf "%s" \
-  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTc2OTA0ODMsIm5iZiI6" \
-  "MTc5NTA5ODQ4MywicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gtYXJtNjQvc3Bv" \
-  "dGlmeS1hdXRvdXBkYXRlLTEuMy4xMC4yNTg2Lmc4MWExMThhMjI0NjAtNDAzLnRi" \
-  "eiJ9.kyWRqTUiFxKexLYhGybCGIRwyLKS_3kZ-pX-ZeLFCE3H1mXS2OudfLs-lFX" \
-  "fOACrpeuxAPYUKGickQn_05BLLOKlIHwi1tiZ9Ry0ECVXSjoJqDmr6D-p-XrEEKP" \
-  "fcA5Q8X4j2MNZ_mg3UByvdiaQWvaZqlmMHhSFvPqdWNCuENPhFI7Myg3ppatx5dt" \
-  "bMAwT2Qr6dL7k14wCUk3Gz6Dnn9QcyWSwdE6Ua3CtUoSvYp8ll885qYnrAk3CJ1L" \
-  "3yU5L7fv6UuQKUy-DMhRJLRmw0QVAt45jZswCGq5prMUks1gt-2mQzSzUaobvEpO" \
-  "WV4Bm9TtVZhowv6LzE9F5JUGTPQ")
+  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTg0ODI0ODMsIm5iZiI6" \
+  "MTc5NTg5MDQ4MywicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gtYXJtNjQvc3Bv" \
+  "dGlmeS1hdXRvdXBkYXRlLTEuMy4xMS4yNjU3LmdhYjUzNWEzZjRhY2MtNTYzLnRi" \
+  "eiJ9.NDGkvSZAxDuFJTvRB0FsaTJfhVCgKrfJtRcTwAV47fyWpLyuGiywIz8OZWL" \
+  "HdJ21fOz5lW9uXNjkXJ9IbybA1NxbnEtY0f6U2gjukFkTibVyr8epGUEX72oXMx1" \
+  "q81v4DoGb6OW_Gr0z_evsf7IHE6cORvbA9pa21f4RyyH_s6erltcB6kuvxM5x005" \
+  "5aEwypLyLSjwCvNcjJ31n9kLdSWN8VpIrhFuetIwi2oAOhaHz9A24QAnZfPQv1Z7" \
+  "5OJUADaatV3N4WXrHbHxXaBGYOKevCroyyfiH4UBxxyhmsuXFSazSe6f7zdGcpyn" \
+  "pGnhUghp7Y7JX1Whcy4DWm-7HRw")
 rollbackA_X=$(printf "%s" \
-  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTc1OTg2ODQsIm5iZiI6" \
-  "MTc5NTAwNjY4NCwicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gteDg2XzY0L3Nw" \
-  "b3RpZnktYXV0b3VwZGF0ZS0xLjMuOS4yMDU1Lmc4MDZiNWIyNzhkZTgtMzMwLnRi" \
-  "eiJ9.YfbXHZQfJSZCbPu3jGDcFtam-D2bLXW2GXNnICFhu09E93Eq0dh7DW_7nL1" \
-  "yOhmGPg3bKeG5tkMFapwlD0YGnEMnnETKI4goqIVgQBIp4-VDCNb9WmRLA6YFCMt" \
-  "XbY_26X6PApaJuuHlaplX7QMsobzrMvcGvjmzaJ9nhsxhOWBFU35vXCoCtwMzZer" \
-  "c_PmyiR3ciCGavODOUEv8ltW6BcMkLy_8W7C9FY-JmHQWK1gkKWIRX6Tjcu1JyWW" \
-  "WsUIKisUWVidPpmG3cgTJxOa7kw2VabliTqIarTkOPlwrJz8Opxx1-6qGVoOF2ZS" \
-  "2wug-4O9gKKFif-s2bpkKoMqlpA")
+  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTgzNTgyOTUsIm5iZiI6" \
+  "MTc5NTc2NjI5NSwicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gteDg2XzY0L3Nw" \
+  "b3RpZnktYXV0b3VwZGF0ZS0xLjMuMTAuMjU4Ni5nODFhMTE4YTIyNDYwLTQwMy50" \
+  "YnoifQ.KEDDdvwGp5-2Yk8fbZoqpUpHqVPCN_sjmTnqz96bK5prkckg41ML6HMaQ" \
+  "EPMiZyWvdWBw5bWHl7dBJodwoCC5Yy5CoIswQ-JIsW9cwEZxMy72Dyr4putEjQMQ" \
+  "CLKjIkv4pP_G3a7gUCTfToKitKYmdl3Jmpd8qOyWCccWi_vxVLrpBi3HsLC2uYy_" \
+  "vSLsMq0QtA4sXjFlWUrix3YKGbT1yb8N6U6-xthaiqpcVJezA4O4BqaSSiSXK8Hv" \
+  "TWyoMSnicQIFdyTo7odzFJW7pc3A1oC1Aaq9bfe0wRnHv_AOQgX8wkh76aU_ibvb" \
+  "B9ucNsaM5MH5-XQ2ImBM6fsZ0s7mg")
 rollbackA_A=$(printf "%s" \
-  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTc1OTg2ODMsIm5iZiI6" \
-  "MTc5NTAwNjY4MywicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gtYXJtNjQvc3Bv" \
-  "dGlmeS1hdXRvdXBkYXRlLTEuMy45LjIwNTUuZzgwNmI1YjI3OGRlOC0zMzAudGJ6" \
-  "In0.SCsQHAFuQAYAZC3mlFbSuzLExWdTCedhWacdxOiEallBCG00uIPRVCswgw_d" \
-  "r0st7tzE-iW1j8y9UvVgoAgNndwHxIRFSZKyY99LPVhOcvZEEbJjm51oWWco6PV6" \
-  "LbC4Q2UA3yqMA4UC_Cbl34zh9T3nIY-nYXSCnSOPPEt_Uw-fYCnnnvh4dFCbnE8o" \
-  "zUVpSCZrI2ZAovhvL5oF69h3Dmd4KLbh9XbgLockj4swMBtzVRPLM69cs4MQ_qrw" \
-  "eNF5_SAx1CT7ENhsmKnqt8VQCf-7dcl4LyWVNOZ8RQhWTXut_4_nF2H8ptZVQkdb" \
-  "hDoM-gdp6O3jz7WHopak-Q-jEw")
+  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTgzNTgyOTUsIm5iZiI6" \
+  "MTc5NTc2NjI5NSwicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gtYXJtNjQvc3Bv" \
+  "dGlmeS1hdXRvdXBkYXRlLTEuMy4xMC4yNTg2Lmc4MWExMThhMjI0NjAtNDAzLnRi" \
+  "eiJ9.KpYep3oF8kTjQMWdXp4HqfvM3SGNM1ePO9CgKMFqpUOljHX4EHs76Xcxj8A" \
+  "c0JyaRye3gnPF1dUn-gagegtaitt8sNl2-Q6wCRxNc-8oeVmkjfmwHF5j0ZJnOCJ" \
+  "UhxDKHEThUB2KhD2m6Qze4nsFM8H-pZqdudIx5cAIDVJDaTbADejTtw5C6brDI9w" \
+  "TieacZ-BI5B-woDXsQaeXJwmzRdXjyrUTELuC7T2d_q70YSTJk2frLkX4dSVAgK6" \
+  "a0Z-lwNGYPImX45EEJjkOhJtM3GS31-lsQ7uS-tNZfX8vSaTyeh4sj1Uo-Nfsgn6" \
+  "RMQ01vWiOErkLT0w34SqQls__zA")
 
 while getopts ':BcdefF:hilopP:SvV:-:' flag; do
   case "${flag}" in
@@ -774,7 +774,6 @@ macos_recovery_finish() {
   macRecoveryCommitted='true'
   [[ "${stagedInstall}" ]] && targetAppPath="${macRecoveryTarget}" || macos_bind_bundle "${macRecoveryTarget}"
   unset xpuiTempCreated
-  [[ "${macInstallTarget:-}" ]] && printf "Installed Spotify in '%s'\n" "${installOutput}"
   macos_recovery_discard
 }
 
@@ -1391,6 +1390,7 @@ cleanup_temp_dirs() {
   macos_recovery_restore
   [[ -n "${macInstallTemp:-}" && -d "${macInstallTemp}" && "${macInstallTemp%/*}" == "${installPath:-}" && "${macInstallTemp##*/}" == .spotx-install.* ]] && rm -rf -- "${macInstallTemp}"
   [[ -n "${workDir:-}" && -d "${workDir}" && "${workDir##*/}" == spotx-bash.* ]] && rm -rf -- "${workDir}"
+  [[ "${debTempDir:-}" == /var/tmp/spotx-deb.???????? && -d "${debTempDir}" ]] && rm -rf -- "${debTempDir}"
   [[ -n "${copyTempDir:-}" && -d "${copyTempDir}" && "${copyTempDir##*/}" == *.spotx.* ]] && rm -rf -- "${copyTempDir}"
   [[ -n "${spaTempDir:-}" && -d "${spaTempDir}" && "${spaTempDir##*/}" == .spotx-spa.* ]] && rm -rf -- "${spaTempDir}"
   [[ "${xpuiTempCreated:-}" && -n "${xpuiDir:-}" && -d "${xpuiDir}" && "${xpuiDir##*/}" == "xpui" ]] && rm -rf -- "${xpuiDir}"
@@ -1419,13 +1419,21 @@ linux_deb_install() {
     aptEnv=(DEBIAN_FRONTEND=noninteractive)
     aptFlags=(-o 'Dpkg::Options::=--force-confdef' -o 'Dpkg::Options::=--force-confold')
   }
-  (cd "${workDir}" && apt-get "${debAptOptions[@]}" download "spotify-client:amd64=${debVersion}") || {
+  debTempDir=$(mktemp -d /var/tmp/spotx-deb.XXXXXXXX) || {
+    echo -e "\n${red}Error:${clr} Failed to create temporary package directory.\n" >&2
+    exit 1
+  }
+  (cd "${debTempDir}" && apt-get "${debAptOptions[@]}" download "spotify-client:amd64=${debVersion}") || {
     echo -e "\n${red}Error:${clr} Could not download the verified Spotify package.\n" >&2
     exit 1
   }
-  local packages=("${workDir}"/spotify-client_*_amd64.deb)
+  local packages=("${debTempDir}"/spotify-client_*_amd64.deb)
   [[ "${#packages[@]}" == 1 && -f "${packages[0]}" ]] || {
     echo -e "\n${red}Error:${clr} Expected one downloaded Spotify package.\n" >&2
+    exit 1
+  }
+  chmod 644 "${packages[0]}" && chmod 711 "${debTempDir}" || {
+    echo -e "\n${red}Error:${clr} Could not make the Spotify package readable by APT.\n" >&2
     exit 1
   }
   printf "\xE2\x9C\x94\x20\x44\x6F\x77\x6E\x6C\x6F\x61\x64\x65\x64\x20\x61\x6E\x64\x20\x69\x6E\x73\x74\x61\x6C\x6C\x69\x6E\x67\x20\x53\x70\x6F\x74\x69\x66\x79\n"
@@ -2052,7 +2060,7 @@ expEx=(
 'enableEightShortcuts&Increase max number of shortcuts on home to 8",default:\K!1&true&s&xpuiJs&1.2.26.1180&1.2.45.454'
 'enableEncoreCards&all cards throughout app to be Encore Cards",default:\K!1&true&s&xpuiJs&1.2.21.1104&1.2.33.1042'
 'enableEncorePlaybackButtons&Use Encore components in playback control components",default:\K!1&true&s&xpuiJs&1.2.20.1210&1.2.43.420'
-'enableEncoreSpotifyMixNonLatin&Spotify Mix non-Latin font support .Arabic, Cyrillic, Greek, Hebrew, Thai.",default:\K!.(?=})&true&s&xpuiJs&1.2.98.250'
+'enableEncoreSpotifyMixNonLatin&Spotify Mix non-Latin font support .Arabic, Cyrillic, Greek, Hebrew, Thai.",default:\K!.(?=})&true&s&xpuiJs&1.2.98.250&1.3.10.2586'
 'enableEntityHeaderNew&Enable the new entity header design",default:\K!.(?=})&true&s&xpuiJs&1.2.95.200'
 'enableEqualizer&audio equalizer for Desktop and Web Player",default:\K!1&true&s&xpuiJs&1.1.88.595'
 'enableExcludeTrackFromTasteProfile&option to exclude track from taste profile via context menu",default:\K!1&true&s&xpuiJs&1.2.73.451'
@@ -2155,7 +2163,7 @@ expEx=(
 'enableSubtitlesAutogeneratedLabel&label in the subtitle picker.,default:\K!.(?=})&true&s&xpuiJs&1.1.70.610&1.2.50.335'
 'enableSyncingSearchHistoryToBackend&syncing search history to the backend",default:\K!1&true&s&xpuiJs&1.2.75.499&1.2.85.519'
 'enableSystemAudioOutputsInDevicePicker&selecting currently connected system audio outputs, such as BT and wired devices, in the device picker",default:\K!1&true&s&xpuiJs&1.2.97.250'
-'enableTiltable3DArtwork&tiltable 3D parallax effect on artwork .Cinema Mode and Cover Art Modal.",default:\K!1&true&s&xpuiJs&1.2.76.256'
+'enableTiltable3DArtwork&tiltable 3D parallax effect on artwork .Cinema Mode and Cover Art Modal.",default:\K!1&true&s&xpuiJs&1.2.76.256&1.3.10.2586'
 'enableTogglePlaylistColumns&ability to toggle playlist column visibility",default:\K!1&true&s&xpuiJs&1.2.17.832&1.2.66.447'
 'enableTracklistColumnsSorting&column reordering functionality in tracklists",default:\K!1&true&s&xpuiJs&1.2.69.448&1.2.96.518'
 'enableTracklistColumnsV2&identity-keyed tracklist columns, layout, and reordering",default:\K!1&true&s&xpuiJs&1.2.97.250'
