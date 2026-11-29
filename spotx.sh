@@ -101,7 +101,8 @@ rollbackA_A=$(printf "%s" \
   "a0Z-lwNGYPImX45EEJjkOhJtM3GS31-lsQ7uS-tNZfX8vSaTyeh4sj1Uo-Nfsgn6" \
   "RMQ01vWiOErkLT0w34SqQls__zA")
 
-while getopts ':BcdefF:hilopP:SvV:-:' flag; do
+unsupportedInstallOption=''
+while getopts ':BcdefF:hilopP:SvV-:' flag; do
   case "${flag}" in
     -)
       case "${OPTARG}" in
@@ -112,8 +113,8 @@ while getopts ':BcdefF:hilopP:SvV:-:' flag; do
         force) forceSpotx='true' ;;
         help) show_help; exit 0 ;;
         hide) hideNonMusic='true' ;;
-        installdeb) [[ "${platformType}" == "Linux" ]] && installDeb='true' ;;
-        installmac) [[ "${platformType}" == "macOS" ]] && installMac='true' ;;
+        installdeb) [[ "${platformType}" == "Linux" ]] && installDeb='true' || unsupportedInstallOption="${OPTARG}" ;;
+        installmac) [[ "${platformType}" == "macOS" ]] && installMac='true' || unsupportedInstallOption="${OPTARG}" ;;
         interactive) interactiveMode='true'; interactiveRequested='true' ;;
         logo) logoVar='true' ;;
         lyricsbg) lyricsBg='true' ;;
@@ -122,7 +123,7 @@ while getopts ':BcdefF:hilopP:SvV:-:' flag; do
         noexp) excludeExp='true' ;;
         oldui) oldUi='true' ;;
         premium) paidPremium='true' ;;
-        rollback) [[ "${platformType}" == "macOS" ]] && { rollback='true'; installMac='true'; } ;;
+        rollback) [[ "${platformType}" == "macOS" ]] && { rollback='true'; installMac='true'; } || unsupportedInstallOption="${OPTARG}" ;;
         skipcodesign) [[ "${platformType}" == "macOS" ]] && skipCodesign='true' ;;
         stable) [[ "${platformType}" == "Linux" ]] && stableVar='true' ;;
         uninstall) uninstallSpotx='true' ;;
@@ -150,6 +151,14 @@ while getopts ':BcdefF:hilopP:SvV:-:' flag; do
   esac
 done
 
+((OPTIND > $#)) || {
+  printf "%bError:%b Unexpected argument %q. See '--help' for usage.\n\n" "${red}" "${clr}" "${!OPTIND}" >&2
+  exit 1
+}
+[[ "${unsupportedInstallOption}" && -z "${verPrint}" && -z "${logoVar}" ]] && {
+  printf "%bError:%b '--%s' is not supported on %s.\n\n" "${red}" "${clr}" "${unsupportedInstallOption}" "${platformType}" >&2
+  exit 1
+}
 [[ "${interactiveRequested}" && "${nonInteractive}" ]] && {
   echo -e "${red}Error:${clr} '--interactive' and '--noninteractive' cannot be used together.\n" >&2
   exit 1
