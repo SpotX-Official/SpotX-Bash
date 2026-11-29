@@ -390,18 +390,21 @@ linux_no_client() {
 }
 
 linux_resolve_client_path() {
-  local base="${1%/}" candidate
+  local base="${1%/}" explicitPath="${2:-}" candidate binary spa
   [[ -n "${base}" ]] || return 1
+  [[ "${base}" == /* ]] || base="${PWD}/${base}"
   for candidate in \
     "${base}" \
     "${base}/extra/share/spotify" \
     "${base}/share/spotify" \
     "${base}/files/extra/share/spotify" \
     "${base}/files/share/spotify"; do
-    [[ -f "${candidate}/Apps/xpui.spa" ]] && {
-      installPath="${candidate}"
-      return 0
-    }
+    binary="${candidate}/spotify"
+    spa="${candidate}/Apps/xpui.spa"
+    [[ -f "${spa}" && -f "${binary}" && -s "${binary}" && -r "${binary}" && -x "${binary}" ]] ||
+      [[ "${uninstallSpotx}" && ( "${explicitPath}" || -f "${spa}" ) && -f "${binary}.bak" && -f "${candidate}/Apps/xpui.bak" ]] || continue
+    installPath="${candidate}"
+    return 0
   done
   return 1
 }
@@ -427,19 +430,17 @@ linux_search_path() {
   }
   for path in "${paths[@]}"; do
     [[ -d "${path}" ]] || continue
-    xpuiFile=$(timeout 6 find "${path}" \
+    while IFS= read -r -d '' xpuiFile; do
+      linux_resolve_client_path "${xpuiFile%/Apps/xpui.spa}" && return 0
+    done < <(timeout 6 find "${path}" \
       \( -path "*/flatpak/.removed" -o -path "*/snap" -o -path "*/snapd/snap" \) -prune -o \
-      -type f -path "*/Apps/xpui.spa" -print -quit 2>/dev/null)
-    [[ -n "${xpuiFile}" ]] && {
-      installPath="${xpuiFile%/Apps/xpui.spa}"
-      return 0
-    }
+      -type f -path "*/Apps/xpui.spa" -print0 2>/dev/null)
   done
   return 1
 }
 
 linux_set_path() {
-  local requestedPath
+  local path
   [[ "${installDeb}" ]] && { linux_deb_prepare; return; }
   [[ -z "${installPath+x}" ]] && {
     echo -e "Searching for client directory...\n"
@@ -451,12 +452,14 @@ linux_set_path() {
     } || linux_no_client
     return
   }
-  requestedPath="${installPath%/}"
-  [[ "${requestedPath}" == *"snapd/snap"* || "${requestedPath}" == *"snap/spotify"* || "${requestedPath}" == *"snap/bin"* ]] && {
-    echo -e "${red}Error:${clr} Snap client requires spotx-snap.sh. See FAQ for more info.\n" >&2
-    exit 1
-  }
-  linux_resolve_client_path "${requestedPath}" && {
+  for path in "${installPath}" "$(readlink -f -- "${installPath}" 2>/dev/null)"; do
+    case "${path}/" in
+      /snap/spotify/*|/snap/bin/*|/var/lib/snapd/snap/*|"${HOME}/snap/spotify/"*)
+        echo -e "${red}Error:${clr} Snap client requires spotx-snap.sh. See FAQ for more info.\n" >&2
+        exit 1 ;;
+    esac
+  done
+  linux_resolve_client_path "${installPath}" 'true' && {
     installOutput=$(echo "${installPath}" | perl -pe 's|^$ENV{HOME}|~|')
     echo -e "Using client Directory: ${installOutput}\n"
     linux_client_variant
