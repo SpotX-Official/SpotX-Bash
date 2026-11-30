@@ -551,7 +551,6 @@ run_prepare() {
     (($(ver "${clientVer}") > $(ver "${legacyMaxVer}"))) && macos_legacy_notice "toohigh"
   client_version_output
   ver_check
-  [[ "${platformType}" == "Linux" ]] && stop_client
   [[ -f "${appBinary}" ]] && cleanAB=$(perl -ne '$found1 = 1 if /\x00\x73\x6C\x6F\x74\x73\x00/; $found2 = 1 if /\x2D\x70\x72\x65\x72\x6F\x6C\x6C/; END { print "true" if $found1 && $found2 }' "${appBinary}")
 }
 
@@ -1293,6 +1292,7 @@ run_uninstall_check() {
       exit 1
     }
     check_write_permission "${appPath}" "${appBinary}" "${xpuiPath}" "${xpuiSpa}"
+    [[ "${platformType}" == "Linux" ]] && stop_client
     [[ "${platformType}" == "macOS" ]] && { macos_recovery_begin || exit 1; }
     [[ "${stagedInstall}" ]] && protected_stage_prepare
     uninstall_spotx || {
@@ -1353,10 +1353,10 @@ read_yn() {
   local yn
   while : ; do
     case "${interactiveInput}" in
-        tty) read -r -p "$*" yn </dev/tty || { echo; return 1; } ;;
-      stdin) read -r -p "$*" yn || { echo; return 1; } ;;
+        tty) read -r -p "$*" yn </dev/tty ;;
+      stdin) read -r -p "$*" yn ;;
           *) return 1 ;;
-    esac
+    esac || { printf '\nInteractive setup canceled.\n' >&2; exit 130; }
     case "$yn" in
       [Yy]* ) return 0 ;;
       [Nn]* ) return 1 ;;
@@ -1373,8 +1373,9 @@ run_interactive_check() {
     [[ "${interactiveInput}" == "none" ]] && return 0
     printf "\xE2\x9C\x94\x20\x53\x74\x61\x72\x74\x65\x64\x20\x69\x6E\x74\x65\x72\x61\x63\x74\x69\x76\x65\x20\x6D\x6F\x64\x65\x20\x5B\x65\x6E\x74\x65\x72\x20\x79\x2F\x6E\x5D\n\n"
     [[ "${platformType}" == "macOS" && -z "${legacyMac+x}" && -z "${installMac+x}" ]] && { read_yn "Download & install client ${versionVar}? " && { installClient='true'; installMac='true'; }; }
+    [[ "${platformType}" == "Linux" && -z "${installDeb+x}" && "${notInstalled}" ]] && { read_yn "Download & install client ${downloadVer} deb pkg? " && installDeb='true' clientVer="${downloadVer}"; }
+    [[ "${notInstalled}" && -z "${installMac}" && -z "${installDeb}" ]] && { printf '%s\n' 'Installation declined.'; exit 0; }
     [[ "${platformType}" == "macOS" ]] && { read_yn "Block client auto-updates? " && blockUpdates='true'; }
-    [[ "${platformType}" == "Linux" && -z "${installDeb+x}" && "${notInstalled}" ]] && { read_yn "Download & install client ${downloadVer} deb pkg? " && installDeb='true' clientVer="${downloadVer}" || unset installClient; }
     [[ -d "${cachePath}" ]] && read_yn "Clear client app cache? " && clearCache='true'
     (($(ver "${clientVer}") >= $(ver "1.1.93.896") && $(ver "${clientVer}") <= $(ver "1.2.13.661"))) && { read_yn "Enable new home screen UI? " || oldUi='true'; }
     (($(ver "${clientVer}") > $(ver "1.1.99.878"))) && { read_yn "Enable developer mode? " && devMode='true'; }
@@ -2237,6 +2238,7 @@ trap 'exit 130' HUP INT TERM
 run_prepare
 run_uninstall_check
 run_interactive_check
+[[ "${platformType}" == "Linux" ]] && stop_client
 run_install_check
 [[ "${platformType}" == "Linux" ]] && run_cache_check
 run_core_start
