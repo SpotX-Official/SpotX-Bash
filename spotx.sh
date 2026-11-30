@@ -1106,11 +1106,19 @@ protected_commit() (
   committed='true'
 )
 
+copy_file_mode() {
+  perl -e '
+    my ($source, $destination) = @ARGV;
+    my @st = stat $source or die "stat $source: $!\n";
+    chmod($st[2] & 0777, $destination) or die "chmod $destination: $!\n";
+  ' -- "$1" "$2"
+}
+
 atomic_copy() {
   local source="${1}" destination="${2}" tempFile result
   copyTempDir=$(mktemp -d "${destination}.spotx.XXXXXXXX") || return 1
   tempFile="${copyTempDir}/${destination##*/}"
-  cp "${source}" "${tempFile}" && mv -f "${tempFile}" "${destination}"
+  cp "${source}" "${tempFile}" && copy_file_mode "${source}" "${tempFile}" && mv -f "${tempFile}" "${destination}"
   result=$?
   rm -rf "${copyTempDir}" 2>/dev/null
   [[ ! -d "${copyTempDir}" ]] && unset copyTempDir
@@ -1172,7 +1180,7 @@ replace_client_pair() (
     [[ ! -e "${destinations[i]}" && ! -L "${destinations[i]}" ]] || \
       cp -pP "${destinations[i]}" "${stage}/previous" || return 1
     if ((i < 2)); then
-      cp "${sources[i]}" "${stage}/new" || return 1
+      cp "${sources[i]}" "${stage}/new" && copy_file_mode "${sources[i]}" "${stage}/new" || return 1
     else
       client_backup_record_data "${stages[1]}/new" "${stages[0]}/new" "$5" > "${stage}/new" || return 1
     fi
@@ -1830,6 +1838,7 @@ run_finish() {
   spaTemp="${spaTempDir}/xpui.spa"
   (cd "${xpuiDir}" && zip -qq -r "${spaTemp}" .) &&
     unzip -tqq "${spaTemp}" &&
+    copy_file_mode "${xpuiSpa}" "${spaTemp}" &&
     mv -f "${spaTemp}" "${xpuiSpa}" || {
     rm -rf "${spaTempDir}" 2>/dev/null
     uninstall_spotx && {
