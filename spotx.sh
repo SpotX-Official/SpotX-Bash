@@ -1641,8 +1641,7 @@ xpui_detect() {
           printf '%s\n' 'Error: Client versions differ, but the installed SPA still contains SpotX. Backups were preserved. Reinstall Spotify before patching.' >&2
           exit 1
         }
-        backup_spotx || { printf '%s\n' 'Error: Failed to refresh client backups.' >&2; exit 1; }
-        printf "\xE2\x9C\x94\x20\x43\x72\x65\x61\x74\x65\x64\x20\x62\x61\x63\x6B\x75\x70\n"
+        backupAction='refresh'
         return 0
       }
       [[ "${forceSpotx}" || ( "${detectedClientVer}" && "${backupBuild}" == "${detectedClientVer}" ) ]] || {
@@ -1665,11 +1664,7 @@ xpui_detect() {
     printf '%s\n' 'Error: SpotX was detected in the installed SPA without a usable backup. Reinstall Spotify before patching.' >&2
     exit 1
   }
-  backup_spotx || {
-    echo -e "\n${red}Error:${clr} Failed to create client backup. Exiting...\n" >&2
-    exit 1
-  }
-  printf "\xE2\x9C\x94\x20\x43\x72\x65\x61\x74\x65\x64\x20\x62\x61\x63\x6B\x75\x70\n"
+  backupAction='create'
 }
 
 snapshot_check() {
@@ -1714,7 +1709,6 @@ snapshot_check() {
       truncate $out_fh, tell($out_fh); 
       close $out_fh;
     ' "${snapshotBinary}" "${START_XM}" "${END_XM}" "${xpuiSnapshotJs}" || {
-      uninstall_spotx
       echo -e "\n${red}Error:${clr} Snapshot processing failed\n" >&2
       exit 1
     }
@@ -1724,13 +1718,18 @@ snapshot_check() {
   }
 }
 
-xpui_open() {
-  rm -rf "${xpuiDir}" 2>/dev/null
-  mkdir -p "${xpuiDir}"
+xpui_reset_dir() {
+  rm -rf -- "${xpuiDir}" && mkdir -- "${xpuiDir}" || {
+    printf 'Error: Could not prepare a clean extraction directory: %s\n' "${xpuiDir}" >&2
+    exit 1
+  }
   xpuiTempCreated='true'
+}
+
+xpui_open() {
+  xpui_reset_dir
   unzip -qq "${xpuiSpa}" -d "${xpuiDir}" 2>/dev/null || {
-    rm -rf "${xpuiDir}" 2>/dev/null
-    mkdir -p "${xpuiDir}"
+    xpui_reset_dir
     unzip -qq "${xpuiSpa}" -x / -d "${xpuiDir}"
   } || {
     rm -rf "${xpuiDir}" 2>/dev/null
@@ -1738,10 +1737,13 @@ xpui_open() {
     exit 1
   }
   snapshot_check
+  [[ -f "${xpuiJs}" && -s "${xpuiJs}" ]] || {
+    printf 'Error: %s is missing or empty in xpui.spa. Reinstall Spotify before patching.\n' "${xpuiJs##*/}" >&2
+    exit 1
+  }
   [[ "${versionFailed}" && -z "${forceVer+x}" || -z "${forceVer+x}" && "${debug}" && "${devMode}" && "${t}" ]] && {
-    clientVer=$(perl -ne '/[Vv]ersion[:=,\x22]{1,3}(1\.[0-9]+\.[0-9]+\.[0-9]+)\.g[0-9a-f]+/ && print "$1"' "${xpuiJs}")
+    clientVer=$(perl -ne 'if (/[Vv]ersion[:=,\x22]{1,3}(1\.[0-9]+\.[0-9]+\.[0-9]+)\.g[0-9a-f]+/) { print $1; exit }' "${xpuiJs}")
     [[ -z "${clientVer}" && "${debug}" && "${devMode}" && "${t}" ]] && {
-      uninstall_spotx
       echo -e "${red}Error:${clr} Empty client version\n" >&2
       exit 1
     }
@@ -1752,7 +1754,6 @@ xpui_open() {
       echo -e "\n${red}Warning:${clr} Client version not detected, some features may not be applied\n" >&2
     } || {
       (( $(ver "${clientVer}") < $(ver "1.1.59.710") )) && {
-        uninstall_spotx
         echo -e "\n${red}Error:${clr} ${clientVer} not supported by SpotX-Bash\n" >&2
         exit 1
       }
@@ -1768,6 +1769,7 @@ xpui_open() {
 }
 
 run_core_start() {
+  local backupAction=''
   client_lock_acquire || exit 1
   final_setup_check
   [[ "${platformType}" == "macOS" ]] && check_already_patched
@@ -1777,6 +1779,11 @@ run_core_start() {
   [[ "${platformType}" == "Linux" ]] && check_already_patched
   xpui_detect
   xpui_open
+  [[ "${backupAction}" ]] && {
+    backup_spotx || { printf 'Error: Failed to %s client backup.\n' "${backupAction}" >&2; exit 1; }
+    printf "\xE2\x9C\x94\x20\x43\x72\x65\x61\x74\x65\x64\x20\x62\x61\x63\x6B\x75\x70\n"
+    [[ "${xpuiTempCreated}" ]] || xpui_open
+  }
   (($(ver "${clientVer}") > $(ver "1.2.56.9999"))) && vendorXpuiJs="${xpuiJs}"
 }
 
@@ -1832,7 +1839,6 @@ run_patches() {
 
 run_finish() {
   local spaTemp
-  echo -e "\n//# SpotX was here" >> "${xpuiJs}"
   spaTempDir=$(mktemp -d "${xpuiPath}/.spotx-spa.XXXXXXXX") || {
     uninstall_spotx && \
       echo -e "\n${red}Error:${clr} Failed to create temporary SPA directory. Original client restored.\n" >&2 || \
@@ -1840,7 +1846,8 @@ run_finish() {
     exit 1
   }
   spaTemp="${spaTempDir}/xpui.spa"
-  (cd "${xpuiDir}" && zip -qq -r "${spaTemp}" .) &&
+  printf '\n//# SpotX was here\n' >> "${xpuiJs}" &&
+    (cd "${xpuiDir}" && zip -qq -r "${spaTemp}" .) &&
     unzip -tqq "${spaTemp}" &&
     copy_file_mode "${xpuiSpa}" "${spaTemp}" &&
     mv -f "${spaTemp}" "${xpuiSpa}" || {
