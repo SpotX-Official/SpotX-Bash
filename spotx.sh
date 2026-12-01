@@ -1394,18 +1394,6 @@ run_uninstall_check() {
   }
 }
 
-perlvar() {
-  { local e; e=$($perlVar 'BEGIN { $m = 0; $c = 0 } $c += s&'"${a[1]}"'&'"${a[2]}"'&'"${a[3]}"' and $m = 1; END { print "$m,$c" }' "${p}")
-    local s="$?"
-    local m=$(echo "${e}" | cut -d',' -f1)
-    local c=$(echo "${e}" | cut -d',' -f2)
-    { { [[ "${s}" != 0 && "${debug}" && "${devMode}" && "${t}" ]] && echo -e "${red}Error:${clr} ${a[0]} invalid entry"; } ||
-      { [[ "${m}" == 0 && "${debug}" && "${devMode}" && "${t}" ]] && echo -e "${yellow}Warning:${clr} ${a[0]} missing"; } ||
-      { [[ "${a[9]}" && "${c}" != "${a[9]}" && "${debug}" && "${devMode}" && "${t}" ]] && echo -e "${yellow}Warning:${clr} ${a[0]} ${a[9]}, ${c}"; }
-    }
-  }
-}
-
 prepare_interactive_input() {
   interactiveInput='none'
   [[ "${nonInteractive}" ]] && {
@@ -1672,23 +1660,44 @@ final_setup_check() {
   client_check_version
 }
 
+patch_failed() {
+  printf 'Error: Failed to patch %s.\n' "$1" >&2
+  [[ "${stagedInstall}" || "${macRecoveryReady}" ]] || {
+    uninstall_spotx && printf '%s\n' 'Original client restored.' >&2 ||
+      printf '%s\n' 'Could not restore the client. Backups were preserved.' >&2
+  }
+  exit 1
+}
+
+append_css() {
+  printf "$@" >> "${xpuiCss}" || patch_failed "${xpuiCss##*/}"
+}
+
 perlVar() {
-  local A=("$@")
-  for cmd in "${A[@]}"; do
+  local cmd a f p count
+  patchMatches=0
+  for cmd in "$@"; do
     IFS='&' read -r -a a <<< "${cmd}"
     { { [[ -z "${a[5]}" ]] || (( $(ver "${clientVer}") >= $(ver "${a[5]}") )); } &&
       { [[ -z "${a[6]}" ]] || (( $(ver "${clientVer}") <= $(ver "${a[6]}") )); } &&
       { [[ -z "${a[7]}" ]] || [[ "${a[7]}" =~ (^|\|)"${platformType}"($|\|) ]]; } &&
       { [[ -z "${a[8]}" ]] || [[ "${a[8]}" =~ (^|\|)"${archVar}"($|\|) ]]; }
     } || continue
-    local f="${a[4]}"
-    local p="${!f}"
+    f="${a[4]}"
+    p="${!f}"
     [[ ! -f "${p}" ]] && {
+      [[ ! -e "${p}" && "${f}" != appBinary && "${f}" != xpuiJs ]] || patch_failed "${a[0]} (${p##*/})"
       [[ "${debug}" && "${devMode}" && "${t}" ]] && echo -e "${red}Error:${clr} ${a[0]} invalid entry"
       continue
     }
-    perlvar "${xpuiSpa}"
+    count=$(perl -0777pi -w -Mwarnings=FATAL,inplace,io -e 'BEGIN { $c = 0 } $c += s&'"${a[1]}"'&'"${a[2]}"'&'"${a[3]}"'; END { print STDOUT $c }' "${p}") ||
+      patch_failed "${a[0]} (${p##*/})"
+    patchMatches=$((patchMatches + count))
+    [[ "${debug}" && "${devMode}" && "${t}" ]] || continue
+    [[ "${count}" == 0 ]] && echo -e "${yellow}Warning:${clr} ${a[0]} missing" ||
+      { [[ "${a[9]}" && "${count}" != "${a[9]}" ]] && echo -e "${yellow}Warning:${clr} ${a[0]} ${a[9]}, ${count}"; }
   done
+  return 0
 }
 
 check_already_patched() {
@@ -1875,11 +1884,12 @@ run_core_start() {
 }
 
 run_patches() {
+  local patchMatches
   perlVar "${aoEx[@]}"
   perlVar "${naEx[@]}"
   [[ "${paidPremium}" ]] && printf "\xE2\x9C\x94\x20\x44\x65\x74\x65\x63\x74\x65\x64\x20\x70\x72\x65\x6D\x69\x75\x6D\x2D\x74\x69\x65\x72\x20\x70\x6C\x61\x6E\n" || {
     perlVar "${freeEx[@]}"
-    printf '\n%s\n%s\n%s\n%s' "${hideDLIcon}" "${hideDLMenu}" "${hideDLQual}" "${hideVeryHigh}" >> "${xpuiCss}"
+    append_css '\n%s\n%s\n%s\n%s' "${hideDLIcon}" "${hideDLMenu}" "${hideDLQual}" "${hideVeryHigh}"
     printf "\xE2\x9C\x94\x20\x41\x70\x70\x6C\x69\x65\x64\x20\x66\x72\x65\x65\x2D\x74\x69\x65\x72\x20\x70\x6C\x61\x6E\x20\x70\x61\x74\x63\x68\x65\x73\n"
   }
   [[ "${devMode}" ]] && (($(ver "${clientVer}") >= $(ver "1.1.84.716"))) && {
@@ -1889,7 +1899,7 @@ run_patches() {
   [[ "${excludeExp}" ]] && printf "\xE2\x9C\x94\x20\x53\x6B\x69\x70\x70\x65\x64\x20\x65\x78\x70\x65\x72\x69\x6D\x65\x6E\x74\x61\x6C\x20\x66\x65\x61\x74\x75\x72\x65\x73\n" || {
     perlVar "${expEx[@]}"
     [[ "${paidPremium}" ]] && perlVar "${premiumExpEx[@]}"
-    [[ -z "${hideNonMusic+x}" ]] && $perlVar 's|Enable Subfeed filter chips on home",default:\K!1|true|s' "${xpuiJs}" #enableHomeSubfeeds 1.2.20.1210
+    [[ -z "${hideNonMusic+x}" ]] && perlVar 'enableHomeSubfeeds&Enable Subfeed filter chips on home",default:\K!1&true&s&xpuiJs'
     printf "\xE2\x9C\x94\x20\x45\x6E\x61\x62\x6C\x65\x64\x20\x65\x78\x70\x65\x72\x69\x6D\x65\x6E\x74\x61\x6C\x20\x66\x65\x61\x74\x75\x72\x65\x73\n"
   }
   [[ "${oldUi}" ]] && {
@@ -1906,13 +1916,13 @@ run_patches() {
   }
   [[ "${hideNonMusic}" ]] && (($(ver "${clientVer}") >= $(ver "1.1.70.610"))) && {
     perlVar "${podEx[@]}"
-    (($(ver "${clientVer}") >= $(ver "1.2.45.451"))) && printf '\n%s' "${hideSubfeed}" >> "${xpuiCss}"
+    (($(ver "${clientVer}") >= $(ver "1.2.45.451"))) && append_css '\n%s' "${hideSubfeed}"
     printf "\xE2\x9C\x94\x20\x52\x65\x6D\x6F\x76\x65\x64\x20\x6E\x6F\x6E\x2D\x6D\x75\x73\x69\x63\x20\x63\x61\x74\x65\x67\x6F\x72\x69\x65\x73\x20\x6F\x6E\x20\x68\x6F\x6D\x65\x20\x73\x63\x72\x65\x65\x6E\n"
   }
   [[ "${lyricsBg}" ]] && {
-    (($(ver "${clientVer}") >= $(ver "1.2.0.1165"))) && {
-      perlVar "${lyricsBgEx[@]}"
-      (($(ver "${clientVer}") >= $(ver "1.2.45.454"))) && printf '\n%b' "${lyricsBackgroundNew}" >> "${xpuiCss}"
+    { (($(ver "${clientVer}") >= $(ver "1.2.45.451"))) && append_css '\n%b' "${lyricsBackgroundNew}" ||
+      { perlVar "${lyricsBgEx[@]}"; ((patchMatches)); }
+    } && {
       printf "\xE2\x9C\x94\x20\x45\x6E\x61\x62\x6C\x65\x64\x20\x62\x6C\x61\x63\x6B\x20\x62\x61\x63\x6B\x67\x72\x6F\x75\x6E\x64\x20\x66\x6F\x72\x20\x6C\x79\x72\x69\x63\x73\n"
     } || {
       echo -e "\n${yellow}Warning:${clr} Black lyrics background is not supported in this version...\n" >&2
@@ -1920,7 +1930,8 @@ run_patches() {
   }
   [[ "${blockUpdates}" ]] && {
     perlVar "${updatesEx[@]}"
-    printf "\xE2\x9C\x94\x20\x42\x6C\x6F\x63\x6B\x65\x64\x20\x61\x75\x74\x6F\x6D\x61\x74\x69\x63\x20\x75\x70\x64\x61\x74\x65\x73\n"
+    ((patchMatches)) && printf "\xE2\x9C\x94\x20\x42\x6C\x6F\x63\x6B\x65\x64\x20\x61\x75\x74\x6F\x6D\x61\x74\x69\x63\x20\x75\x70\x64\x61\x74\x65\x73\n" ||
+      echo -e "${yellow}Warning:${clr} Could not confirm automatic updates are blocked." >&2
   }
 }
 
@@ -1968,7 +1979,6 @@ run_finish() {
   return 0
 }
 
-perlVar="perl -0777pi -w -e"
 hideDLIcon=' .BKsbV2Xl786X9a09XROH, .GWCBhKJqeZal3n5tCQwl, .pX3IkLhEry0wVfiU, .IOXdOZpz_OhQUj2M3A0e, .H4wKIFS5E53g0kbGgIwJ {display:none}'
 hideDLMenu=' :is(.pzkhLqffqF_4hucrVVQA, .egE6UQjF_UUoCzvMxREj, .Y98_oiegQgSpY_o7hoKG, .tT_JypfxNakuY1jHgyBN, .zVA1h9TUy8QQBogj, .l7XabbfpobRNm8SpemYx)[role=menuitemcheckbox] {display:none}'
 hideDLQual=' :is(.weV_qxFz4gF5sPotO10y, .BMtRRwqaJD_95vJFMFD0, .eguwzH_QWTBXry7hiNj3, .qV_CxbowaNkMarye, .Z6yfNoSJ6OjiEBGI5Osr, .pbdjJ8dUPVRT6_BleGKi):has([for="desktop.settings.downloadQuality"]) {display: none}'
@@ -1976,7 +1986,7 @@ hideSubfeed=' .cj6vRk3nFAi80HSVqX91, .c8Z2jJUocJTdV9g741cp, .x_HLN829yDsvJDgl, .
 hideVeryHigh=' #desktop\.settings\.streamingQuality>option:nth-child(5) {display:none}'
 lyricsBackgroundNew=' .FUYNhisXTCmbzt9IDxnT,\n .tr8V5eHsUaIkOYVw7eSG,\n .hW9km7ku6_iggdWDR_Lg,\n .lofIAg8Ixko3mfBrbfej,\n .bbJIIopLxggQmv5x,\n .Li269NgzkU2gI4KOP9sM,\n .I2WIloMMjsBeMaIS8H3v,\n .McI3hD7aCfpq015LJa6X,\n .gpDSOimnzH4zTJmE7UR5,\n .dh4zyndPBN0gul_w,\n .zboE1ICtt8SJrJQEVHTf,\n .bqldaBkacR41KxR2Z0jY,\n .bm5I7yGVN8NXt6vH9eiC,\n .DR40wFCkq02MAMDVavbQ {\n \t--lyrics-color-active: #C8C8C8 !important;\n \t--lyrics-color-inactive: #575757 !important;\n \t--lyrics-color-passed: #575757 !important;\n \t--lyrics-color-background: #121212 !important;\n }'
 updatesEx=(
-'blockUpdates&\x64(?=\x65\x73\x6B\x74\x6F\x70\x2D\x75\x70)&\x00&g&appBinary&1.1.70.610&9.9.9.9&macOS'
+'blockUpdates&[\x64\x00](?=\x65\x73\x6B\x74\x6F\x70\x2D\x75\x70)&\x00&g&appBinary&1.1.70.610&9.9.9.9&macOS'
 )
 freeEx=(
 'adsB&/a\Kd(?=s/v1)|/a\Kd(?=s/v2/t)|/a\Kd(?=s/v2/se)&b&gs&appBinary&1.1.59.710&1.2.64.408'
