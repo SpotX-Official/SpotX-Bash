@@ -267,7 +267,7 @@ macos_autoupdate_check() {
   [[ -d "${autoupdatePath}" ]] || return 0
   contents=$(ls -A "${autoupdatePath}" 2>&1) || { printf '%s\n' "${contents}" >&2; return 1; }
   [[ -n "${contents}" ]] || return 0
-  stop_client
+  stop_client || return 1
   rm -rf "${autoupdatePath}" && [[ ! -e "${autoupdatePath}" && ! -L "${autoupdatePath}" ]] || {
     printf '\n%bError:%b Could not remove the pending Spotify update: %s\n' "${red}" "${clr}" "${autoupdatePath}" >&2
     return 1
@@ -577,8 +577,65 @@ run_prepare() {
 }
 
 stop_client() {
-  [[ -z "${SPOTX_BUILD_MODE}" ]] && command pkill -9 '[sS]potify' 2>/dev/null
-  return 0
+  [[ "${SPOTX_BUILD_MODE}" ]] && return 0
+  perl -MCwd=abs_path -MFile::Basename=basename,dirname -MErrno=ESRCH -e '
+    use strict;
+    use warnings;
+    my ($platform, $target) = @ARGV;
+    my $root = abs_path($target) // $target;
+    my $mac = $platform eq "macOS";
+    my $name = $mac ? "ucomm" : "comm";
+    my $binary = abs_path("$root/spotify") // "$root/spotify";
+    my $leaf = basename($binary);
+    sub same_file {
+      my @a = stat $_[0];
+      my @b = stat $_[1];
+      return @a && @b && $a[0] == $b[0] && $a[1] == $b[1];
+    }
+    for (1..10) {
+      open my $ps, "-|", "ps", "-A", "-o", "pid=,stat=,$name=" or die "ps: $!\n";
+      my @processes = <$ps>;
+      close $ps or die "Error: Could not list running processes.\n";
+      my $pending = 0;
+      for (@processes) {
+        my ($pid, $state, $comm) = /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/;
+        next unless defined $comm && $pid > 1 && $state !~ /^Z/;
+        my $matched;
+        if ($mac) {
+          next unless $comm eq "Spotify" || $comm =~ /^Spotify Helper(?: |$)/;
+          open my $files, "-|", "/usr/sbin/lsof", "-nP", "-a", "-p", $pid, "-d", "txt", "-F0n" or die "lsof: $!\n";
+          local $/ = "\0";
+          while (my $field = <$files>) {
+            chomp $field;
+            next unless $field =~ /^n(\/.*)/s;
+            my $path = $1;
+            next unless $path =~ m{/(?:Spotify|Spotify Helper[^/]*)\z};
+            my ($bundle) = $path =~ m{\A(.+)/Contents/(?:MacOS/Spotify|Frameworks/(?:[^/]+/)*Spotify Helper[^/]*\.app/Contents/MacOS/Spotify Helper[^/]*)\z}s;
+            $matched ||= defined $bundle && ($bundle eq $root || same_file($bundle, $root));
+          }
+          close $files or undef $matched;
+        } else {
+          my $exe = "/proc/$pid/exe";
+          my $path = readlink $exe;
+          if (defined $path) {
+            $path =~ s/ \(deleted\)\z//;
+            $matched = basename($path) eq $leaf && (
+              same_file("/proc/$pid/root" . dirname($path), dirname($binary))
+              || ($path eq $binary && same_file($exe, $binary)));
+          } else {
+            next unless $comm eq "spotify";
+          }
+        }
+        next if defined $matched && !$matched;
+        $pending++;
+        next unless $matched;
+        kill(9, $pid) || $! == ESRCH or die "Error: Could not stop Spotify process $pid: $!\n";
+      }
+      exit 0 unless $pending;
+      select undef, undef, undef, 0.1;
+    }
+    die "Error: Could not confirm Spotify has closed. Quit the client and try again.\n";
+  ' "${platformType}" "${macRecoveryTarget:-${targetAppPath:-${appPath}}}"
 }
 
 client_check_paths() {
@@ -784,7 +841,7 @@ macos_recovery_finish() {
   }
   local error
   macRecoveryCandidateIdentity=$(/usr/bin/stat -f '%d:%i' "${macRecoveryDir}/Spotify.app") || return 1
-  stop_client
+  stop_client || return 1
   macos_autoupdate_check || return 1
   [[ ! -e "${macRecoveryTarget}" && ! -L "${macRecoveryTarget}" ]] || {
     macRecoveryOriginal='true'
@@ -1102,6 +1159,7 @@ protected_commit() (
     }
   }
   [[ "${platformType}" == "macOS" ]] || {
+    stop_client || return 1
     [[ -e "${targetAppBinary}" ]] && appExisted='true'
     [[ -e "${targetXpuiSpa}" ]] && spaExisted='true'
     [[ -e "${targetAppBak}" ]] && appBakExisted='true'
@@ -1218,6 +1276,7 @@ client_copy_files() {
   [[ "${action}" == backup || ( ! -f "${xpuiBak}.info" && ( ! -f "${appBak}" || ! -f "${xpuiBak}" ) ) ]] || \
     client_check_backup_version || return 1
   client_check_paths "${appPath}" "${appBinary}" "${xpuiSpa}" "${appBak}" "${xpuiBak}" "${xpuiBak}.info" || return 1
+  [[ "${platformType}" == Linux && -z "${stagedInstall}" && "${action}" != backup ]] && { stop_client || return 1; }
   error=$({
     case "${action}" in
       (backup) replace_client_pair "${xpuiSpa}" "${xpuiBak}" "${appBinary}" "${appBak}" "${detectedClientVer}" ;;
@@ -1314,7 +1373,6 @@ run_uninstall_check() {
       exit 1
     }
     check_write_permission "${appPath}" "${appBinary}" "${xpuiPath}" "${xpuiSpa}"
-    [[ "${platformType}" == "Linux" ]] && stop_client
     [[ "${platformType}" == "macOS" ]] && { macos_recovery_begin || exit 1; }
     [[ "${stagedInstall}" ]] && protected_stage_prepare
     uninstall_spotx || {
@@ -1482,6 +1540,7 @@ linux_deb_install() {
     echo -e "\n${red}Error:${clr} Could not make the Spotify package readable by APT.\n" >&2
     exit 1
   }
+  stop_client || exit 1
   printf "\xE2\x9C\x94\x20\x44\x6F\x77\x6E\x6C\x6F\x61\x64\x65\x64\x20\x61\x6E\x64\x20\x69\x6E\x73\x74\x61\x6C\x6C\x69\x6E\x67\x20\x53\x70\x6F\x74\x69\x66\x79\n"
   sudo_run env "${aptEnv[@]}" apt-get "${aptFlags[@]}" -y --reinstall --allow-downgrades --no-remove --no-install-recommends install "${packages[0]}" || {
     echo -e "\n${red}Error:${clr} Client install failed. Exiting...\n" >&2
@@ -1587,6 +1646,7 @@ macos_codesign() {
 run_cache_check() {
   [[ "${clearCache}" ]] && {
     [[ -n "${cachePath}" && -d "${cachePath}" ]] && {
+      stop_client || exit 1
       rm -rf "${cachePath}/Browser" 2>/dev/null
       rm -rf "${cachePath}/Data" 2>/dev/null
       rm -rf "${cachePath}/Default/Local Storage/leveldb" 2>/dev/null
@@ -1637,11 +1697,10 @@ check_already_patched() {
   echo -e "\n${yellow}Warning:${clr} SpotX-Bash has already been installed." >&2
   echo -e "Use the '-f' flag to force SpotX-Bash to run.\n" >&2
   case "${platformType}" in
-    macOS)
-      macos_autoupdate_check || exit 1
-      [[ "${clearCache}" ]] && { stop_client; run_cache_check; } ;;
+    macOS) macos_autoupdate_check || exit 1 ;;
     *) rm -rf "${xpuiDir}" 2>/dev/null ;;
   esac
+  run_cache_check
   printf "\xE2\x9C\x94\x20\x46\x69\x6E\x69\x73\x68\x65\x64\n\n"
   exit 0
 }
@@ -1806,6 +1865,7 @@ run_core_start() {
   [[ "${platformType}" == "Linux" ]] && check_already_patched
   xpui_detect
   xpui_open
+  [[ "${platformType}" == Linux && -z "${stagedInstall}" ]] && { stop_client || exit 1; }
   [[ "${backupAction}" ]] && {
     backup_spotx || { printf 'Error: Failed to %s client backup.\n' "${backupAction}" >&2; exit 1; }
     printf "\xE2\x9C\x94\x20\x43\x72\x65\x61\x74\x65\x64\x20\x62\x61\x63\x6B\x75\x70\n"
@@ -1903,8 +1963,8 @@ run_finish() {
   [[ "${platformType}" == "macOS" ]] && {
     macos_codesign
     macos_recovery_finish || exit 1
-    run_cache_check
   }
+  run_cache_check
   return 0
 }
 
@@ -2275,9 +2335,7 @@ trap 'exit 130' HUP INT TERM
 run_prepare
 run_uninstall_check
 run_interactive_check
-[[ "${platformType}" == "Linux" ]] && stop_client
 run_install_check
-[[ "${platformType}" == "Linux" ]] && run_cache_check
 run_core_start
 run_patches
 run_finish
