@@ -211,14 +211,18 @@ macos_requirements_check() {
 }
 
 macos_set_version() {
-  macOSVer=$(sw_vers -productVersion | cut -d '.' -f 1,2)
-  [[ "${debug}" ]] && echo -e "${green}Debug:${clr} macOS ${macOSVer} detected"
-  [[ $macOSVer =~ ^(1[1-9]|[2-9][0-9])\. ]] && macOSVer=${macOSVer%%.*}
+  unset legacyMac legacyMaxVer versionVar
+  macOSVer=$(SYSTEM_VERSION_COMPAT=0 sw_vers -productVersion 2>/dev/null) || macOSVer=''
+  [[ "${macOSVer}" =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]] || macOSVer=''
+  [[ "${macOSVer}" == *.*.* ]] && macOSVer=${macOSVer%.*}
+  [[ "${debug}" ]] && echo -e "${green}Debug:${clr} macOS version: ${macOSVer:-unknown}"
+  [[ "${macOSVer}" == 10.* ]] || macOSVer=${macOSVer%%.*}
   [[ "${macOSVer}" == "10.11" || "${macOSVer}" == "10.12" ]] && { legacyMac="10.11-12"; legacyMaxVer="1.1.89.862"; return; }
   [[ "${macOSVer}" == "10.13" || "${macOSVer}" == "10.14" ]] && { legacyMac="10.13-14"; legacyMaxVer="1.2.20.1218"; return; }
   [[ "${macOSVer}" == "10.15" ]] && { legacyMac="10.15"; legacyMaxVer="1.2.37.701"; return; }
   [[ "${macOSVer}" == "11" ]] && { legacyMac="11"; legacyMaxVer="1.2.66.447"; return; }
   [[ "${macOSVer}" == "12" ]] && { legacyMac="12"; legacyMaxVer="1.2.98.301"; return; }
+  [[ "${macOSVer}" && "${macOSVer}" != *.* ]] && (( macOSVer >= 13 )) || return 0
   [[ "${rollback}" ]] && versionVar="${rollbackVer}" || versionVar="${buildVer}"
 }
 
@@ -281,11 +285,16 @@ macos_client_arch() {
     echo -e "${red}Error:${clr} Client architecture not supported or could not be detected.\nConfirm the selected client is a readable macOS ARM64 or Intel Spotify installation.\n" >&2
     exit 1
   }
+  [[ "${installMac}" && "${archVar}" != "${hostArch}" ]] && {
+    echo -e "${red}Error:${clr} Downloaded Spotify is ${archVar}, but this Mac requires ${hostArch}.\n" >&2
+    exit 1
+  }
   snapshotBinary="${appPath}/Contents/Frameworks/Chromium Embedded Framework.framework/Resources/v8_context_snapshot.${archVar}.bin"
   [[ "${debug}" ]] && echo -e "${green}Debug:${clr} ${archVar} client detected"
 }
 
 macos_prepare() {
+  local cpu
   local tbzTpl=$(printf "%s" \
     "pBDShBjVYl1Rw5WWwQHSKV3aqNFRaZ0V3R3VTJzawElaWpWV1xGMjpEbtRFertWZ" \
     "W5EbTBXOVFmaktWWvBHMR1EbXZVVWZkV1MnMVVjTYZ1VwtmV2YkVN5GcYVlSKZkU" \
@@ -297,20 +306,34 @@ macos_prepare() {
     | rev | base64 --decode | base64 --decode)
   macos_requirements_check
   macos_set_version
-  hostArch=$(sysctl -n machdep.cpu.brand_string | grep -q "Apple" && echo "arm64" || echo "x86_64")
+  hostArch='unknown'
+  case "$(uname -m)" in
+    arm64) hostArch='arm64' ;;
+    x86_64)
+      cpu=$(sysctl -in sysctl.proc_translated 2>/dev/null) || cpu='unknown'
+      [[ "${cpu}" ]] || cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null) || cpu=''
+      case "${cpu}" in
+        1|*Apple*) hostArch='arm64' ;;
+        0|*Intel*) hostArch='x86_64' ;;
+      esac ;;
+  esac
   [[ "${debug}" ]] && echo -e "${green}Debug:${clr} ${hostArch} host detected"
-  [[ -z "${legacyMac+x}" ]] && {
+  [[ "${installMac}" && "${legacyMac}" ]] && macos_legacy_notice
+  macos_set_path
+  [[ "${notInstalled}" && "${legacyMac}" ]] && macos_legacy_notice
+  [[ "${installMac}" || "${notInstalled}" ]] && {
+    [[ "${versionVar}" ]] || { echo -e "${red}Error:${clr} Automatic Spotify installation requires a confirmed macOS version of 13 or newer.\n" >&2; exit 1; }
+    [[ "${hostArch}" != unknown ]] || { echo -e "${red}Error:${clr} Could not determine the Mac's hardware architecture for the Spotify download.\n" >&2; exit 1; }
+  }
+  [[ "${versionVar}" && "${hostArch}" != unknown ]] && {
     [[ "${hostArch}" == "arm64" && "${rollback}" ]] && { tbzBuild="${rollbackB_A}"; tbzFauth="${rollbackA_A}"; }
     [[ "${hostArch}" == "arm64" && -z "${rollback+x}" ]] && { tbzBuild="${latestB_A}"; tbzFauth="${latestA_A}"; }
     [[ "${hostArch}" == "x86_64" && "${rollback}" ]] && { tbzBuild="${rollbackB_X}"; tbzFauth="${rollbackA_X}"; }
     [[ "${hostArch}" == "x86_64" && -z "${rollback+x}" ]] && { tbzBuild="${latestB_X}"; tbzFauth="${latestA_X}"; }
     grab3=$(eval "${tbzTpl}"); fileVar="${grab3%%\?*}"; fileVar="${fileVar##*/}"
   }
-  [[ "${installMac}" && "${legacyMac}" ]] && macos_legacy_notice
   [[ "${installMac}" ]] && installClient='true' && downloadVer=$(echo "${fileVar}" | perl -ne '/-(\d+\.\d+\.\d+\.\d+)/ && print "$1"')
   [[ "${downloadVer}" ]] && (($(ver "${downloadVer}") < $(ver "1.1.59.710"))) && { echo -e "${red}Error:${clr} ${downloadVer} not supported by SpotX-Bash\n" >&2; exit 1; }
-  macos_set_path
-  [[ "${notInstalled}" && "${legacyMac}" ]] && macos_legacy_notice
   [[ "${debug}" ]] && echo -e "${green}Debug:${clr} Install directory: ${installOutput}\n"
   appPath="${installPath}/Spotify.app"
   appBinary="${appPath}/Contents/MacOS/Spotify"
@@ -522,10 +545,10 @@ client_version_output() {
   [[ "${installClient}" ]] && (($(ver "${downloadVer}") > $(ver "${sxbVer}"))) && {
     echo -e "Requested client version: ${red}${downloadVer}${clr}\n"; return
   }
-  (($(ver "${clientVer}") <= $(ver "${sxbVer}") && $(ver "${clientVer}") > $(ver "0"))) && {
+  (($(ver "${clientVer}") <= $(ver "${supportedVer}") && $(ver "${clientVer}") > $(ver "0"))) && {
     echo -e "Detected client version: ${green}${clientVer}${clr}\n"; return
   }
-  (($(ver "${clientVer}") > $(ver "${sxbVer}"))) && {
+  (($(ver "${clientVer}") > $(ver "${supportedVer}"))) && {
     echo -e "Detected client version: ${red}${clientVer}${clr}\n"; return
   }
 }
@@ -547,8 +570,7 @@ run_prepare() {
   xpuiSnapshotJs="${xpuiDir}/xpui-snapshot.js"
   client_lock_acquire || exit 1
   existing_client_ver
-  [[ "${platformType}" == "macOS" && "${legacyMac}" && "${clientVer}" ]] && \
-    (($(ver "${clientVer}") > $(ver "${legacyMaxVer}"))) && macos_legacy_notice "toohigh"
+  [[ "${platformType}" == "macOS" && "${legacyMac}" && -z "${uninstallSpotx}" ]] && client_check_version
   client_version_output
   ver_check
   [[ -f "${appBinary}" ]] && cleanAB=$(perl -ne '$found1 = 1 if /\x00\x73\x6C\x6F\x74\x73\x00/; $found2 = 1 if /\x2D\x70\x72\x65\x72\x6F\x6C\x6C/; END { print "true" if $found1 && $found2 }' "${appBinary}")
@@ -1371,7 +1393,7 @@ run_interactive_check() {
     [[ "${platformType}" == "macOS" && "${legacyMac}" && "${notInstalled}" ]] && macos_legacy_notice
     [[ "${interactiveInput}" == "none" ]] && return 0
     printf "\xE2\x9C\x94\x20\x53\x74\x61\x72\x74\x65\x64\x20\x69\x6E\x74\x65\x72\x61\x63\x74\x69\x76\x65\x20\x6D\x6F\x64\x65\x20\x5B\x65\x6E\x74\x65\x72\x20\x79\x2F\x6E\x5D\n\n"
-    [[ "${platformType}" == "macOS" && -z "${legacyMac+x}" && -z "${installMac+x}" ]] && { read_yn "Download & install client ${versionVar}? " && { installClient='true'; installMac='true'; }; }
+    [[ "${platformType}" == "macOS" && "${versionVar}" && "${hostArch}" != unknown && -z "${installMac+x}" ]] && { read_yn "Download & install client ${versionVar}? " && { installClient='true'; installMac='true'; }; }
     [[ "${platformType}" == "Linux" && -z "${installDeb+x}" && "${notInstalled}" ]] && { read_yn "Download & install client ${downloadVer} deb pkg? " && installDeb='true' clientVer="${downloadVer}"; }
     [[ "${notInstalled}" && -z "${installMac}" && -z "${installDeb}" ]] && { printf '%s\n' 'Installation declined.'; exit 0; }
     local promptVer="${clientVer}"
@@ -1575,12 +1597,19 @@ run_cache_check() {
   }
 }
 
+client_check_version() {
+  [[ "${clientVer}" ]] || return 0
+  (($(ver "${clientVer}") < $(ver "1.1.59.710"))) && { echo -e "${red}Error:${clr} ${clientVer} not supported by SpotX-Bash\n" >&2; exit 1; }
+  [[ "${platformType}" == "macOS" && "${legacyMac}" ]] && (($(ver "${clientVer}") > $(ver "${legacyMaxVer}"))) && macos_legacy_notice "toohigh"
+  return 0
+}
+
 final_setup_check() {
   [[ "${notInstalled}" ]] && { echo -e "${red}Error:${clr} Client not found\n" >&2; exit 1; }
   [[ ! -f "${appBinary}" || ! -s "${appBinary}" || ! -r "${appBinary}" || ! -x "${appBinary}" ]] && { echo -e "${red}Error:${clr} Client executable not found or invalid.\nReinstall client then try again.\n" >&2; exit 1; }
   [[ "${platformType}" == "macOS" ]] && macos_client_arch
   [[ ! -f "${xpuiSpa}" ]] && { echo -e "${red}Error:${clr} Detected a modified client installation!\nReinstall client then try again.\n" >&2; exit 1; }
-  [[ "${clientVer}" ]] && (($(ver "${clientVer}") < $(ver "1.1.59.710"))) && { echo -e "${red}Error:${clr} ${clientVer} not supported by SpotX-Bash\n" >&2; exit 1; }
+  client_check_version
 }
 
 perlVar() {
@@ -1750,13 +1779,11 @@ xpui_open() {
     [[ -z "${clientVer}" ]] || detectedClientVer="${clientVer}"
     [[ -z "${clientVer}" ]] && {
       clientVer="${sxbVer}"
+      [[ "${platformType}" == "macOS" && "${legacyMac}" ]] && clientVer="${legacyMaxVer}"
       unknownVer='true'
       echo -e "\n${red}Warning:${clr} Client version not detected, some features may not be applied\n" >&2
     } || {
-      (( $(ver "${clientVer}") < $(ver "1.1.59.710") )) && {
-        echo -e "\n${red}Error:${clr} ${clientVer} not supported by SpotX-Bash\n" >&2
-        exit 1
-      }
+      client_check_version
     }
     [[ -z "${unknownVer+x}" ]] && (( $(ver "${clientVer}") <= $(ver "${sxbVer}") && $(ver "${clientVer}") > $(ver "0") )) && printf "\xE2\x9C\x94\x20\x44\x65\x74\x65\x63\x74\x65\x64\x20\x53\x70\x6F\x74\x69\x66\x79\x20${green}${clientVer}${clr}\n"
     [[ -z "${unknownVer+x}" ]] && (( $(ver "${clientVer}") > $(ver "${sxbVer}") )) && printf "\xE2\x9C\x94\x20\x44\x65\x74\x65\x63\x74\x65\x64\x20\x53\x70\x6F\x74\x69\x66\x79\x20${red}${clientVer}${clr}\n"
