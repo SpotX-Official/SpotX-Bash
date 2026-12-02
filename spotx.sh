@@ -136,7 +136,8 @@ while getopts ':BcdefF:hilopP:SvV-:' flag; do
     d) devMode='true' ;;
     e) excludeExp='true' ;;
     f) forceSpotx='true' ;;
-    F) forceVer="${OPTARG}"; clientVer="${forceVer}" ;;
+    F) [[ -n "${OPTARG}" ]] || { echo -e "${red}Error:${clr} '-F' requires a non-empty client version.\n" >&2; exit 1; }
+       forceVer="${OPTARG}"; clientVer="${forceVer}" ;;
     h) hideNonMusic='true' ;;
     i) interactiveMode='true'; interactiveRequested='true' ;;
     l) lyricsBg='true' ;;
@@ -165,13 +166,6 @@ done
 }
 
 gVer=$(echo "==QP9EkW0VzUS5kUVFlRKFDT1x2VZRXOplld41WW2dmMjhmSVxUWSNjY35UMMNnRXFmas1mWtlTVMllUzI2dOFDT0ljMZVXSXR2bShVYulTeMZTTINGMShUY" | rev | base64 --decode | base64 --decode)
-sxbLiveVer=$(printf "%s" \
-  "=0zdHJWM1IDTyY1RaZHNq10ZjNlZnNnaJhXUpl0ZR5mYwpESjd2cU10aBNFUnF1Va9m" \
-  "THRGaxckSnNHSJZnUHlUbZNUSwF1Va9mTHRGaxckSvF1VaVHbtpFbSdVSnlVaKdGOTt" \
-  "kcwwmW0V0VPRXQ6dlb1MEWyF1RYV3dxs0a4xGTjR3QaNWNDhlcRdEWvhTeKdWVtJGd" \
-  "BNkY5Z1Rjd2dIlUaw42YspVMadjUpl0Z3BzY0F0UjRXQDJWeWNTW" \
-  | rev | base64 --decode | base64 --decode)
-[[ "${SPOTX_BUILD_MODE}" ]] && sxbLive="${buildVer}" || sxbLive=$(eval "${sxbLiveVer}")
 sxbVer=$(echo ${buildVer} | perl -ne '/(.*)\./ && print "$1"')
 verCk=$(printf "%s" \
   "9QzRYNGayMGaKdUZwkzRjpXODplb1k3YwJ0QRdWVHJWaGdkYwZUbkhmQ5NGcCNl" \
@@ -179,9 +173,15 @@ verCk=$(printf "%s" \
   "W1F1VaBjRHpFMWNjYn1EWhd2ZyMGaKVFTZJ1MidnTGlUb5cUS1lzVhpnSYplMCl3" \
   "Ywh2RWdGMuN2cOJTZr9meaVHbtJWeGJjV5Q2MiNHeXpVN0hkS" \
   | rev | base64 --decode | base64 --decode)
-verCk2=$(eval echo "${verCk}")
 ver() { echo "$@" | perl -lane 'printf "%d%03d%04d%05d\n", split(/\./, $_), (0)x4'; }
-ver_check() { (($(ver "${sxbVer}") > $(ver "1.1.0.0") && $(ver "${sxbVer}") < $(ver "${sxbLive}"))) && echo -e "${verCk2}"; }
+ver_check() {
+  local sxbLive
+  [[ "${SPOTX_BUILD_MODE}" ]] && sxbLive="${buildVer}" || sxbLive=$(
+    set -o pipefail
+    curl -q -fsL --max-time 3 "${gVer}" 2>/dev/null | perl -ne 'print $1 if /(\d+\.\d+\.\d+\.\d+\.g[0-9a-f]+)/ && !$seen++'
+  ) || return 0
+  [[ -n "${sxbLive}" ]] && (($(ver "${sxbVer}") > $(ver "1.1.0.0") && $(ver "${sxbVer}") < $(ver "${sxbLive}"))) && echo -e "$(eval echo "${verCk}")"
+}
 [[ "${verPrint}" ]] && { echo -e "SpotX-Bash version ${sxbVer}\n"; ver_check; exit 0; }
 
 echo
@@ -331,9 +331,9 @@ macos_prepare() {
     [[ "${hostArch}" == "arm64" && -z "${rollback+x}" ]] && { tbzBuild="${latestB_A}"; tbzFauth="${latestA_A}"; }
     [[ "${hostArch}" == "x86_64" && "${rollback}" ]] && { tbzBuild="${rollbackB_X}"; tbzFauth="${rollbackA_X}"; }
     [[ "${hostArch}" == "x86_64" && -z "${rollback+x}" ]] && { tbzBuild="${latestB_X}"; tbzFauth="${latestA_X}"; }
-    grab3=$(eval "${tbzTpl}"); fileVar="${grab3%%\?*}"; fileVar="${fileVar##*/}"
+    grab3=$(eval "${tbzTpl}")
   }
-  [[ "${installMac}" ]] && installClient='true' && downloadVer=$(echo "${fileVar}" | perl -ne '/-(\d+\.\d+\.\d+\.\d+)/ && print "$1"')
+  [[ "${installMac}" ]] && installClient='true' && downloadVer="${versionVar%%.g*}"
   [[ "${downloadVer}" ]] && (($(ver "${downloadVer}") < $(ver "1.1.59.710"))) && { echo -e "${red}Error:${clr} ${downloadVer} not supported by SpotX-Bash\n" >&2; exit 1; }
   [[ "${debug}" ]] && echo -e "${green}Debug:${clr} Install directory: ${installOutput}\n"
   appPath="${installPath}/Spotify.app"
@@ -1566,7 +1566,7 @@ linux_deb_install() {
 
 macos_client_install() {
   client_lock_acquire || exit 1
-  local downloadPath stagedApp
+  local downloadPath stagedApp stagedVer
   [[ ! -L "${appPath}" ]] || {
     macos_resolve_bundle || exit 1
     [[ -f "${appBinary}" && -f "${appPath}/Contents/Info.plist" ]] || {
@@ -1604,12 +1604,17 @@ macos_client_install() {
     echo -e "\n${red}Error:${clr} Client install failed. Exiting...\n" >&2
     exit 1
   }
+  stagedVer=$(defaults read "${stagedApp}/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null) || stagedVer=''
+  [[ -n "${stagedVer}" && ( "${stagedVer}" == "${versionVar%%.g*}" || "${stagedVer}" == "${versionVar}" ) ]] || {
+    printf 'Error: Downloaded Spotify version %s does not match requested version %s.\n' "${stagedVer:-unknown}" "${versionVar}" >&2
+    exit 1
+  }
   macInstallTarget="${appPath}"
   macInstallSource="${stagedApp}"
   macos_bind_bundle "${stagedApp}"
   rm -f -- "${downloadPath}"
-  clientVer=$(echo "${fileVar}" | perl -ne '/te-(.*)\..*\./ && print "$1"')
-  detectedClientVer=$(defaults read "${stagedApp}/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null | perl -ne '/^(1(?:\.[0-9]+){3})/ && print $1')
+  clientVer="${stagedVer%%.g*}"
+  detectedClientVer="${clientVer}"
   unset notInstalled versionFailed
 }
 
