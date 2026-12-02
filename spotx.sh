@@ -1447,13 +1447,18 @@ run_interactive_check() {
     [[ "${installDeb}" ]] && promptVer="${downloadVer}"
     [[ "${platformType}" == "macOS" ]] && {
       [[ "${installMac}" ]] && promptVer="${versionVar%%.g*}"
-      read_yn "Block client auto-updates? " && blockUpdates='true'
+      [[ -z "${blockUpdates}" ]] && read_yn "Block client auto-updates? " && blockUpdates='true'
     }
-    [[ -d "${cachePath}" ]] && read_yn "Clear client app cache? " && clearCache='true'
-    (($(ver "${promptVer}") >= $(ver "1.1.93.896") && $(ver "${promptVer}") <= $(ver "1.2.13.661"))) && { read_yn "Enable new home screen UI? " || oldUi='true'; }
-    (($(ver "${promptVer}") > $(ver "1.1.99.878"))) && { read_yn "Enable developer mode? " && devMode='true'; }
-    (($(ver "${promptVer}") >= $(ver "1.1.70.610"))) && { read_yn "Hide non-music categories on home screen? " && hideNonMusic='true'; }
-    (($(ver "${promptVer}") >= $(ver "1.2.0.1165"))) && { read_yn "Set lyrics background color to black? " && lyricsBg='true'; }
+    [[ -z "${clearCache}" && -d "${cachePath}" ]] && read_yn "Clear client app cache? " && clearCache='true'
+    [[ -z "${oldUi}" ]] && (($(ver "${promptVer}") >= $(ver "1.1.93.896") && $(ver "${promptVer}") <= $(ver "1.2.13.661"))) && {
+      read_yn "Enable new home screen UI? " || oldUi='true'
+    }
+    [[ -z "${devMode}" ]] && (($(ver "${promptVer}") >= $(ver "1.1.84.716"))) &&
+      read_yn "Enable developer mode? " && devMode='true'
+    [[ -z "${hideNonMusic}" ]] && (($(ver "${promptVer}") >= $(ver "1.1.70.610"))) &&
+      read_yn "Hide non-music categories on home screen? " && hideNonMusic='true'
+    [[ -z "${lyricsBg}" ]] && (($(ver "${promptVer}") >= $(ver "1.2.0.1165"))) &&
+      read_yn "Set lyrics background color to black? " && lyricsBg='true'
     echo
   }
 }
@@ -1779,7 +1784,7 @@ snapshot_check() {
         my ($path) = @_;
         open my $fh, "<:raw", $path or die "$path: $!\n";
         my $size = -s $fh // die "$path: $!\n";
-        my $read = read $fh, my $data, $size;
+        my $read = read($fh, my $data, $size);
         defined $read && $read == $size or die "Could not read $path in full\n";
         close $fh or die "$path: $!\n";
         return $data;
