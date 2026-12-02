@@ -254,6 +254,7 @@ macos_set_path() {
     installOutput="${installPath}"
     echo -e "\n${yellow}Warning:${clr} Client not found. Starting interactive mode...\n" >&2
   } || {
+    [[ -z "${installPath}" || "${installPath}" == /* ]] || installPath="${PWD}/${installPath}"
     [[ -d "${installPath}/Spotify.app" ]] || {
       echo -e "${red}Error:${clr} Spotify.app not found in the path set by '-P'.\nConfirm the directory and try again.\n" >&2
       exit 1
@@ -1568,6 +1569,15 @@ linux_deb_install() {
 macos_client_install() {
   client_lock_acquire || exit 1
   local downloadPath stagedApp
+  [[ ! -L "${appPath}" ]] || {
+    macos_resolve_bundle || exit 1
+    [[ -f "${appBinary}" && -f "${appPath}/Contents/Info.plist" ]] || {
+      printf 'Error: The Spotify.app symlink points to an invalid Spotify bundle: %s\n' "${appPath}" >&2
+      exit 1
+    }
+    installPath=$(dirname "${appPath}") || exit 1
+    installOutput="${installPath}"
+  }
   [[ ! -w "${installPath}" ]] && {
     echo -e "${red}Error:${clr} SpotX-Bash does not have write permission in ${installOutput}.\nConfirm permissions or set custom install path to writable directory.\n" >&2
     exit 1
