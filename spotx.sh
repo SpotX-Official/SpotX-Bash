@@ -21,6 +21,7 @@ case $(uname | tr '[:upper:]' '[:lower:]') in
 esac
 
 runtime_state_init() {
+  unset ZIP ZIPOPT UNZIP UNZIPOPT
   unset macRecoveryDir macRecoveryTarget macRecoveryReady macRecoveryIdentity macRecoveryOriginal \
     macRecoveryCommitted macRecoveryFingerprint macRecoveryCandidateIdentity macWriteProbe \
     macInstallTemp macInstallTarget macInstallSource workDir debTempDir spaTempDir xpuiTempCreated \
@@ -1277,7 +1278,7 @@ client_copy_files() {
       (backup) replace_client_pair "${xpuiSpa}" "${xpuiBak}" "${appBinary}" "${appBak}" "${detectedClientVer}" ;;
       (restore|uninstall)
         replace_client_pair "${xpuiBak}" "${xpuiSpa}" "${appBak}" "${appBinary}" && {
-          [[ "${action}" != uninstall ]] || { rm -f "${appBak}" "${xpuiBak}" "${xpuiBak}.info" && rm -rf "${xpuiDir}"; }
+          [[ "${action}" != uninstall ]] || { xpui_remove_dir && rm -f "${appBak}" "${xpuiBak}" "${xpuiBak}.info"; }
         } ;;
       (*) return 1 ;;
     esac
@@ -1486,12 +1487,12 @@ cleanup_temp_dirs() {
   [[ "${runtimePid:-}" == "$$" ]] || return 0
   trap '' HUP INT TERM
   macos_probe_cleanup
+  [[ "${xpuiTempCreated:-}" && -n "${xpuiDir:-}" && -d "${xpuiDir}" && "${xpuiDir##*/}" == "xpui" ]] && xpui_remove_dir
   macos_recovery_restore
   [[ -n "${macInstallTemp:-}" && -d "${macInstallTemp}" && "${macInstallTemp%/*}" == "${installPath:-}" && "${macInstallTemp##*/}" == .spotx-install.* ]] && rm -rf -- "${macInstallTemp}"
   [[ -n "${workDir:-}" && -d "${workDir}" && "${workDir##*/}" == spotx-bash.* ]] && rm -rf -- "${workDir}"
   [[ "${debTempDir:-}" == /var/tmp/spotx-deb.???????? && -d "${debTempDir}" ]] && rm -rf -- "${debTempDir}"
   [[ -n "${spaTempDir:-}" && -d "${spaTempDir}" && "${spaTempDir##*/}" == .spotx-spa.* ]] && rm -rf -- "${spaTempDir}"
-  [[ "${xpuiTempCreated:-}" && -n "${xpuiDir:-}" && -d "${xpuiDir}" && "${xpuiDir##*/}" == "xpui" ]] && rm -rf -- "${xpuiDir}"
   client_lock_release
 }
 
@@ -1722,12 +1723,16 @@ perlVar() {
 
 check_already_patched() {
   [[ -f "${appBak}" && -f "${xpuiBak}" && -z "${cleanAB}" && -z "${forceSpotx+x}" ]] || return 0
+  client_spa_has_spotx '//# SpotX was here' || {
+    printf '%s\n' 'Error: Backups exist, but the installed UI is missing the SpotX marker. Use -f to restore and repatch.' >&2
+    exit 1
+  }
   printf "\xE2\x9C\x94\x20\x44\x65\x74\x65\x63\x74\x65\x64\x20\x62\x61\x63\x6B\x75\x70\n"
   echo -e "\n${yellow}Warning:${clr} SpotX-Bash has already been installed." >&2
   echo -e "Use the '-f' flag to force SpotX-Bash to run.\n" >&2
   case "${platformType}" in
     macOS) macos_autoupdate_check || exit 1 ;;
-    *) rm -rf "${xpuiDir}" 2>/dev/null ;;
+    *) xpui_remove_dir || exit 1 ;;
   esac
   run_cache_check
   printf "\xE2\x9C\x94\x20\x46\x69\x6E\x69\x73\x68\x65\x64\n\n"
@@ -1735,7 +1740,7 @@ check_already_patched() {
 }
 
 client_spa_has_spotx() {
-  unzip -p "${xpuiSpa}" xpui.js xpui-snapshot.js 2>/dev/null | LC_ALL=C grep -Fq 'SpotX'
+  LC_ALL=C grep -Fq "${1:-SpotX}" < <(unzip -p "${xpuiSpa}" xpui.js xpui-snapshot.js 2>/dev/null)
 }
 
 xpui_detect() {
@@ -1832,8 +1837,14 @@ snapshot_check() {
   }
 }
 
+xpui_remove_dir() {
+  rm -rf -- "${xpuiDir}" 2>/dev/null && return 0
+  [[ "${xpuiTempCreated}" ]] && find -P "${xpuiDir}" -type d -exec chmod u+rwx {} \;
+  rm -rf -- "${xpuiDir}"
+}
+
 xpui_reset_dir() {
-  rm -rf -- "${xpuiDir}" && mkdir -- "${xpuiDir}" || {
+  xpui_remove_dir && mkdir -- "${xpuiDir}" || {
     printf 'Error: Could not prepare a clean extraction directory: %s\n' "${xpuiDir}" >&2
     exit 1
   }
@@ -1846,7 +1857,6 @@ xpui_open() {
     xpui_reset_dir
     unzip -qq "${xpuiSpa}" -x / -d "${xpuiDir}"
   } || {
-    rm -rf "${xpuiDir}" 2>/dev/null
     echo -e "\n${red}Error:${clr} Failed to unpack xpui.spa. Reinstall client. Exiting...\n" >&2
     exit 1
   }
@@ -1874,7 +1884,6 @@ xpui_open() {
     [[ -z "${unknownVer+x}" ]] && (( $(ver "${clientVer}") > $(ver "${sxbVer}") )) && printf "\xE2\x9C\x94\x20\x44\x65\x74\x65\x63\x74\x65\x64\x20\x53\x70\x6F\x74\x69\x66\x79\x20${red}${clientVer}${clr}\n"
   }
   grep -Fq "SpotX" "${xpuiJs}" && {
-    rm -rf "${xpuiDir}" 2>/dev/null
     echo -e "\n${red}Error:${clr} Detected SpotX-Bash in client content. Backups were preserved. Reinstall client. Exiting...\n" >&2
     exit 1
   }
@@ -1966,6 +1975,7 @@ run_finish() {
     (cd "${xpuiDir}" && zip -qq -r "${spaTemp}" .) &&
     unzip -tqq "${spaTemp}" &&
     copy_file_mode "${xpuiSpa}" "${spaTemp}" &&
+    xpui_remove_dir &&
     mv -f "${spaTemp}" "${xpuiSpa}" || {
     rm -rf "${spaTempDir}" 2>/dev/null
     uninstall_spotx && {
@@ -1979,7 +1989,6 @@ run_finish() {
   }
   rm -rf "${spaTempDir}" 2>/dev/null
   [[ ! -d "${spaTempDir}" ]] && unset spaTempDir
-  rm -rf "${xpuiDir}"
   unset xpuiTempCreated
   [[ "${platformType}" != Linux ]] || \
     client_backup_record_update "${appPath}" "${appBak}" "${xpuiBak}" || exit 1
