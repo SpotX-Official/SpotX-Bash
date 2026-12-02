@@ -23,7 +23,7 @@ esac
 runtime_state_init() {
   unset macRecoveryDir macRecoveryTarget macRecoveryReady macRecoveryIdentity macRecoveryOriginal \
     macRecoveryCommitted macRecoveryFingerprint macRecoveryCandidateIdentity macWriteProbe \
-    macInstallTemp macInstallTarget macInstallSource workDir debTempDir copyTempDir spaTempDir xpuiTempCreated \
+    macInstallTemp macInstallTarget macInstallSource workDir debTempDir spaTempDir xpuiTempCreated \
     targetAppPath targetAppBinary targetAppBak targetXpuiPath targetXpuiSpa targetXpuiBak \
     protectedInstall stagedInstall cleanAB detectedClientVer backupBuild backupCreated clientLockPaths clientLockTargets
   runtimePid=$$
@@ -1200,17 +1200,6 @@ copy_file_mode() {
   ' -- "$1" "$2"
 }
 
-atomic_copy() {
-  local source="${1}" destination="${2}" tempFile result
-  copyTempDir=$(mktemp -d "${destination}.spotx.XXXXXXXX") || return 1
-  tempFile="${copyTempDir}/${destination##*/}"
-  cp "${source}" "${tempFile}" && copy_file_mode "${source}" "${tempFile}" && mv -f "${tempFile}" "${destination}"
-  result=$?
-  rm -rf "${copyTempDir}" 2>/dev/null
-  [[ ! -d "${copyTempDir}" ]] && unset copyTempDir
-  return "${result}"
-}
-
 client_backup_record_data() {
   local binaryHash spaHash
   perl -e '$ARGV[0] =~ /\A(?:1(?:\.[0-9]+){3}(?:\.g[0-9a-f]+)?|unknown)\z/
@@ -1280,21 +1269,14 @@ replace_client_pair() (
 
 client_copy_files() {
   local action="$1" error
-  [[ "${action}" == backup || ( ! -f "${xpuiBak}.info" && ( ! -f "${appBak}" || ! -f "${xpuiBak}" ) ) ]] || \
-    client_check_backup_version || return 1
+  [[ "${action}" == backup ]] || client_check_backup_version || return 1
   client_check_paths "${appPath}" "${appBinary}" "${xpuiSpa}" "${appBak}" "${xpuiBak}" "${xpuiBak}.info" || return 1
   [[ "${platformType}" == Linux && -z "${stagedInstall}" && "${action}" != backup ]] && { stop_client || return 1; }
   error=$({
     case "${action}" in
       (backup) replace_client_pair "${xpuiSpa}" "${xpuiBak}" "${appBinary}" "${appBak}" "${detectedClientVer}" ;;
       (restore|uninstall)
-        if [[ -f "${appBak}" && -f "${xpuiBak}" ]]; then
-          replace_client_pair "${xpuiBak}" "${xpuiSpa}" "${appBak}" "${appBinary}"
-        elif [[ -f "${appBak}" ]]; then
-          atomic_copy "${appBak}" "${appBinary}"
-        else
-          atomic_copy "${xpuiBak}" "${xpuiSpa}"
-        fi && {
+        replace_client_pair "${xpuiBak}" "${xpuiSpa}" "${appBak}" "${appBinary}" && {
           [[ "${action}" != uninstall ]] || { rm -f "${appBak}" "${xpuiBak}" "${xpuiBak}.info" && rm -rf "${xpuiDir}"; }
         } ;;
       (*) return 1 ;;
@@ -1322,9 +1304,24 @@ uninstall_spotx() {
   client_copy_files uninstall
 }
 
+client_check_backup_pair() {
+  local missing=''
+  [[ -f "${appBak}" ]] || missing="${appBak##*/}"
+  [[ -f "${xpuiBak}" ]] || missing="${missing:+${missing} and }${xpuiBak##*/}"
+  [[ -z "${missing}" ]] && return 0
+  [[ -f "${appBak}" || -f "${xpuiBak}" || -f "${xpuiBak}.info" ]] || {
+    [[ "${1:-}" == if-present ]] && return 0
+    echo -e "${red}Error:${clr} No backup found, exiting...\n" >&2
+    return 1
+  }
+  printf 'Error: Incomplete backup (missing %s). Restore the matching backup pair or reinstall Spotify before patching.\n' "${missing}" >&2
+  return 1
+}
+
 client_check_backup_version() {
   local backupVersion binaryHash spaHash currentVersion="${detectedClientVer:-unknown}"
   backupBuild=''
+  client_check_backup_pair || return 1
   unzip -tqq "${xpuiBak}" || {
     printf '%s\n' 'Error: The SPA backup is not a valid archive. Backups were preserved.' >&2
     return 1
@@ -1375,10 +1372,7 @@ client_check_backup_version() {
 run_uninstall_check() {
   [[ "${uninstallSpotx}" ]] && {
     client_lock_acquire || exit 1
-    [[ ! -f "${appBak}" || ! -f "${xpuiBak}" ]] && {
-      echo -e "${red}Error:${clr} No backup found, exiting...\n" >&2
-      exit 1
-    }
+    client_check_backup_pair || exit 1
     check_write_permission "${appPath}" "${appBinary}" "${xpuiPath}" "${xpuiSpa}"
     [[ "${platformType}" == "macOS" ]] && { macos_recovery_begin || exit 1; }
     [[ "${stagedInstall}" ]] && protected_stage_prepare
@@ -1491,7 +1485,6 @@ cleanup_temp_dirs() {
   [[ -n "${macInstallTemp:-}" && -d "${macInstallTemp}" && "${macInstallTemp%/*}" == "${installPath:-}" && "${macInstallTemp##*/}" == .spotx-install.* ]] && rm -rf -- "${macInstallTemp}"
   [[ -n "${workDir:-}" && -d "${workDir}" && "${workDir##*/}" == spotx-bash.* ]] && rm -rf -- "${workDir}"
   [[ "${debTempDir:-}" == /var/tmp/spotx-deb.???????? && -d "${debTempDir}" ]] && rm -rf -- "${debTempDir}"
-  [[ -n "${copyTempDir:-}" && -d "${copyTempDir}" && "${copyTempDir##*/}" == *.spotx.* ]] && rm -rf -- "${copyTempDir}"
   [[ -n "${spaTempDir:-}" && -d "${spaTempDir}" && "${spaTempDir##*/}" == .spotx-spa.* ]] && rm -rf -- "${spaTempDir}"
   [[ "${xpuiTempCreated:-}" && -n "${xpuiDir:-}" && -d "${xpuiDir}" && "${xpuiDir##*/}" == "xpui" ]] && rm -rf -- "${xpuiDir}"
   client_lock_release
@@ -1718,7 +1711,7 @@ perlVar() {
 }
 
 check_already_patched() {
-  [[ (-f "${appBak}" || -f "${xpuiBak}") && -z "${cleanAB}" && -z "${forceSpotx+x}" ]] || return 0
+  [[ -f "${appBak}" && -f "${xpuiBak}" && -z "${cleanAB}" && -z "${forceSpotx+x}" ]] || return 0
   printf "\xE2\x9C\x94\x20\x44\x65\x74\x65\x63\x74\x65\x64\x20\x62\x61\x63\x6B\x75\x70\n"
   echo -e "\n${yellow}Warning:${clr} SpotX-Bash has already been installed." >&2
   echo -e "Use the '-f' flag to force SpotX-Bash to run.\n" >&2
@@ -1738,14 +1731,6 @@ client_spa_has_spotx() {
 xpui_detect() {
   [[ -f "${appBak}" || -f "${xpuiBak}" ]] && {
     [[ "${cleanAB}" ]] && {
-      [[ -f "${appBak}" && -f "${xpuiBak}" ]] || {
-        [[ "${forceSpotx}" && ! -e "${xpuiBak}.info" && ! -L "${xpuiBak}.info" ]] && client_copy_files restore || {
-          printf '%s\n' 'Error: Existing backups could not be verified. Backups were preserved.' >&2
-          exit 1
-        }
-        printf "\xE2\x9C\x94\x20\x44\x65\x74\x65\x63\x74\x65\x64\x20\x26\x20\x72\x65\x73\x74\x6F\x72\x65\x64\x20\x62\x61\x63\x6B\x75\x70\n"
-        return 0
-      }
       client_check_backup_version inspect || {
         printf '%s\n' 'Error: Existing backups could not be verified. Backups were preserved.' >&2
         exit 1
@@ -1889,6 +1874,7 @@ run_core_start() {
   local backupAction=''
   client_lock_acquire || exit 1
   final_setup_check
+  client_check_backup_pair if-present || exit 1
   [[ "${platformType}" == "macOS" ]] && check_already_patched
   check_write_permission "${appPath}" "${appBinary}" "${xpuiPath}" "${xpuiSpa}"
   [[ "${platformType}" == "macOS" ]] && { macos_recovery_begin || exit 1; }
