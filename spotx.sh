@@ -509,7 +509,7 @@ linux_prepare() {
 }
 
 existing_client_ver() {
-  local output
+  local output deployment
   detectedClientVer=''
   if [[ "${platformType}" == macOS ]]; then
     [[ -z "${installMac+x}" || -z "${notInstalled+x}" ]] && {
@@ -518,7 +518,9 @@ existing_client_ver() {
     }
   elif [[ -z "${SPOTX_BUILD_MODE}" ]]; then
     if [[ "${flatpakClient}" ]]; then
-      detectedClientVer="${flatpakVer}"
+      deployment=$(flatpak info --show-location com.spotify.Client 2>/dev/null) &&
+        ( linux_resolve_client_path "${deployment}" 'true' && [[ "${installPath}" -ef "${appPath}" ]] ) &&
+        detectedClientVer="${flatpakVer}"
     elif [[ -z "${installClient+x}" || -z "${notInstalled+x}" ]]; then
       output=$("${appBinary}" --version 2>/dev/null) && \
         detectedClientVer=$(printf '%s\n' "${output}" | perl -ne 'if (/\b(1(?:\.[0-9]+){3})(?:\.g[0-9a-f]+)?\b/) { print $1; exit }')
@@ -1765,47 +1767,52 @@ xpui_detect() {
 }
 
 snapshot_check() {
-  START_XM="76006100720020005F005F007700650062007000610063006B005F006D006F00640075006C00650073005F005F003D007B00"
-  END_XM="78007000750069002D006D006F00640075006C00650073002E006A0073002E006D0061007000"
-  
-  [[ ! -f "${xpuiJs}" ]] && [[ -f "${xpuiSnapshotJs}" ]] && {
+  [[ ! -f "${xpuiJs}" && -f "${xpuiSnapshotJs}" ]] && {
     [[ "${debug}" ]] && printf "\xE2\x9C\x94\x20\x44\x65\x74\x65\x63\x74\x65\x64\x20\x53\x6E\x61\x70\x73\x68\x6F\x74${clr}\n"
     
     perl -e '
-      use strict; 
-      use warnings; 
-      use Encode qw(decode); 
-      
-      open my $in_fh, "<:raw", $ARGV[0] or die; 
-      binmode $in_fh; 
-      my $bin_content; 
-      { local $/; $bin_content = <$in_fh>; } 
-      close $in_fh; 
-      
-      die unless (length($bin_content) >= 2 && substr($bin_content, 0, 2) eq "\xFF\xFE") || 
-                 (length($bin_content) > 100 && substr($bin_content, 1, 1) eq "\x00"); 
-                 
-      my $start_marker = pack("H*", $ARGV[1]); 
-      my $end_marker = pack("H*", $ARGV[2]); 
-      
-      my $start_idx = index($bin_content, $start_marker, 2); 
-      die if $start_idx == -1; 
-      
-      my $end_idx = index($bin_content, $end_marker, $start_idx + length($start_marker)); 
-      die if $end_idx == -1; 
-      
-      my $extracted = substr($bin_content, $start_idx, $end_idx - $start_idx + length($end_marker)); 
-      my $decoded = decode("UTF-16LE", $extracted); 
-      
-      open my $out_fh, "+<:encoding(UTF-8)", $ARGV[3] or die; 
-      my $existing_content; 
-      { local $/; $existing_content = <$out_fh>; } 
-      seek $out_fh, 0, 0; 
-      
-      print $out_fh $decoded, "\n", $existing_content; 
-      truncate $out_fh, tell($out_fh); 
-      close $out_fh;
-    ' "${snapshotBinary}" "${START_XM}" "${END_XM}" "${xpuiSnapshotJs}" || {
+      use strict;
+      use warnings;
+      use Encode qw(decode encode);
+
+      sub read_raw {
+        my ($path) = @_;
+        open my $fh, "<:raw", $path or die "$path: $!\n";
+        my $size = -s $fh // die "$path: $!\n";
+        my $read = read $fh, my $data, $size;
+        defined $read && $read == $size or die "Could not read $path in full\n";
+        close $fh or die "$path: $!\n";
+        return $data;
+      }
+
+      my ($snapshot, $stub, $client) = @ARGV;
+      my $bin_content = read_raw($snapshot);
+      substr($bin_content, 0, 2) eq "\xFF\xFE" || (length($bin_content) > 100 && substr($bin_content, 1, 1) eq "\x00")
+        or die "Unrecognized snapshot header in $snapshot\n";
+      my $start = index($bin_content, encode("UTF-16LE", "var __webpack_modules__={"));
+      $start >= 0 or die "Snapshot module table not found\n";
+      my $trailer = encode("UTF-16LE", "\n//# sourceMappingURL=xpui-modules.js.map");
+      pos($bin_content) = $start;
+      $bin_content =~ /\Q$trailer\E(?![!-~]\x00)/g or die "Snapshot source-map comment not found\n";
+      my $modules = decode("UTF-16LE", substr($bin_content, $start, pos($bin_content) - $start));
+
+      if (length $client) {
+        my %versions;
+        while ($modules =~ /(?: \bclientVersion: |
+            \.searchParams\.append\("platform","desktop"\), [\w\$]+ \.searchParams\.append\("version", )
+            "(1(?:\.[0-9]+){3})\.g[0-9a-f]+"/gx) {
+          $versions{$1} = 1;
+        }
+        my ($version) = keys %versions;
+        die "Snapshot belongs to Spotify $version, but the installed client is $client.\n"
+          if keys(%versions) == 1 && $version ne $client;
+      }
+
+      my $bootstrap = read_raw($stub);
+      open my $out, ">:raw", $stub or die "$stub: $!\n";
+      print {$out} encode("UTF-8", $modules), "\n", $bootstrap or die "$stub: $!\n";
+      close $out or die "$stub: $!\n";
+    ' "${snapshotBinary}" "${xpuiSnapshotJs}" "${detectedClientVer}" || {
       echo -e "\n${red}Error:${clr} Snapshot processing failed\n" >&2
       exit 1
     }
