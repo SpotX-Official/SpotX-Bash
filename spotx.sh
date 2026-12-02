@@ -399,6 +399,10 @@ linux_no_client() {
     echo -e "${red}Error:${clr} Snap client requires spotx-snap.sh. See FAQ for more info.\nIf another Spotify package is installed, set directory path with '-P' flag.\n" >&2
     exit 1
   }
+  [[ "${uninstallSpotx}" ]] && {
+    echo -e "${red}Error:${clr} No Spotify installation found to restore. Use '-P' for a custom installation.\n" >&2
+    exit 1
+  }
   command -v apt >/dev/null && {
     interactiveMode='true'
     notInstalled='true'
@@ -1445,6 +1449,7 @@ run_interactive_check() {
     [[ "${platformType}" == "Linux" && -z "${installDeb+x}" && "${notInstalled}" ]] && { read_yn "Download & install client ${downloadVer} deb pkg? " && installDeb='true' clientVer="${downloadVer}"; }
     [[ "${notInstalled}" && -z "${installMac}" && -z "${installDeb}" ]] && { printf '%s\n' 'Installation declined.'; exit 0; }
     local promptVer="${clientVer}"
+    [[ "${installDeb}" ]] && promptVer="${downloadVer}"
     [[ "${platformType}" == "macOS" ]] && {
       [[ "${installMac}" ]] && promptVer="${versionVar%%.g*}"
       read_yn "Block client auto-updates? " && blockUpdates='true'
