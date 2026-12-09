@@ -1513,7 +1513,8 @@ linux_working_dir() {
 linux_deb_install() {
   client_lock_acquire || exit 1
   sudo_check
-  local protectedInstall='true' aptEnv=() aptFlags=()
+  local protectedInstall='true' aptEnv=() aptFlags=() aptQuiet=()
+  [[ "${debug}" ]] || aptQuiet=(-q=1)
   [[ "${nonInteractive}" ]] && {
     aptEnv=(DEBIAN_FRONTEND=noninteractive)
     aptFlags=(-o 'Dpkg::Options::=--force-confdef' -o 'Dpkg::Options::=--force-confold')
@@ -1522,7 +1523,7 @@ linux_deb_install() {
     echo -e "\n${red}Error:${clr} Failed to create temporary package directory.\n" >&2
     exit 1
   }
-  (cd "${debTempDir}" && apt-get "${debAptOptions[@]}" download "spotify-client:amd64=${debVersion}") || {
+  (cd "${debTempDir}" && apt-get "${aptQuiet[@]}" "${debAptOptions[@]}" download "spotify-client:amd64=${debVersion}") || {
     echo -e "\n${red}Error:${clr} Could not download the verified Spotify package.\n" >&2
     exit 1
   }
@@ -1537,7 +1538,7 @@ linux_deb_install() {
   }
   stop_client || exit 1
   printf "\xE2\x9C\x94\x20\x44\x6F\x77\x6E\x6C\x6F\x61\x64\x65\x64\x20\x61\x6E\x64\x20\x69\x6E\x73\x74\x61\x6C\x6C\x69\x6E\x67\x20\x53\x70\x6F\x74\x69\x66\x79\n"
-  sudo_run env "${aptEnv[@]}" apt-get "${aptFlags[@]}" -y --reinstall --allow-downgrades --no-remove --no-install-recommends install "${packages[0]}" || {
+  sudo_run env "${aptEnv[@]}" apt-get "${aptQuiet[@]}" "${aptFlags[@]}" -y --reinstall --allow-downgrades --no-remove --no-install-recommends install "${packages[0]}" || {
     echo -e "\n${red}Error:${clr} Client install failed. Exiting...\n" >&2
     exit 1
   }
@@ -2051,7 +2052,7 @@ freeEx=(
 )
 devEx=(
 'dev1&(?:\xBE\x48\x26\x2A\x00.{20,40}?|[\x00\xFF][\x00\xFF]\x48\xB8\x65\x76\x65\x6C.{4}\x48.{36,50}?)\K(?<!\xE8)\xE8.{4}(?=(?:\x89[\xC0-\xC7].{20,100}\x83[\xE0-\xE7]\x02|\x41\x89[\xC0-\xC7].{20,100}\x41\x83[\xE0-\xE7]\x02))&\xB8\x03\x00\x00\x00&gs&appBinary&1.1.84.716&1.3.11.9999&&x86_64&1'
-'dev1B&\x41\xB4\x01\xEB\x02\x31\xC0\K\x41\x83\xE5\x02\x41\xD1\xED(?=\x41\x08\xC5\x41\x0F\xB6\xFD\x83\xE7\x01)&\x41\xBD\x01\x00\x00\x00\x90&s&appBinary&1.3.12.2781&&&x86_64&1'
+'dev1B&(?:\x41\xB4\x01)?\xEB\x02\x31\xC0\K\x41\x83([\xE0-\xE7])\x02\x41\xD1([\xE8-\xEF])(?=\x41\x08([\xC0-\xC7])\x41\x0F\xB6(?|([\xF8-\xFF])\x83\xE7\x01|([\xE8-\xEF])\x89\xEF\xE8.{4}\x89\xAC\x24.{4}\x40\x80\xFD\x01))(?(?{my $r=ord($1)%8; $r==ord($2)%8 and $r==ord($3)%8 and $r==ord($4)%8})|(?!))&"\x41" . chr(0xB8 + ord($1)%8) . "\x01\x00\x00\x00\x90"&es&appBinary&1.3.12.2781&&&x86_64&1'
 'dev2&\xF8\xFF[\x37\x77\xB7\xF7][\x06-\x0F\x10-\x19]\x39\xFF.[\x00-\x04]\xB9\xE1[\x03\x43\x83\xC3][\x06-\x0F\x10-\x19]\x91\xE2.[\x02-\x0F\x13]\x91.{0,4}\K...[\x94\x97](?=[\xF0-\xFF]\x03)&\x60\x00\x80\xD2&s&appBinary&1.1.84.716&1.3.11.2657&macOS&arm64&1'
 'dev2B&\xE8\x1F\x40\xB9\xE8\xFE\xFF\x35\x00\x00\x80\x52\K\x88\x02\x1F\x12(?=\x15\x04\x48\x2A\xA0\x02\x00\x12...[\x94-\x97]\xF5\x00\x00\x36)&\x48\x00\x80\x52&s&appBinary&1.3.12.2781&&macOS&arm64&1'
 'devDebug&(return ).{1,3}(\?(?:.{1,4}createElement|\(.{1,7}.jsxs\)))(\(.{3,7}\{displayText:"Debug Tools"(?:,children.{3,8}jsx\)|},.\.createElement))(\(.{4,6}role.*?Debug Window".*?\))(.*?Locales.{3,8})(:null)&$1true$2$4$6&&xpuiJs&1.1.92.644&1.2.59.518'
@@ -2155,7 +2156,7 @@ aoEx=(
 'logSentry2&sentry\.io&localhost.io&&xpuiJs&1.1.70.610'
 'lUnsupported&((?:\(?await )?.\.build.{20,60}encodeURIComponent.{20,140}"\/track\/\{trackId\}.+?)(.send)&$1.withHeaders([{key:"spotify-app-version",value:"1.2.45.454"}])$2&s&xpuiJs&1.1.70.610&1.2.45.451'
 'logV3&sp://logging/v3/\w+&&g&xpuiJs&1.1.70.610'
-'re1&\xE8...[\xFE\xFF]\x4D\x8B.{1,2}\x4D\x85.\x75[\xA0-\xAF]\x48\x8D.{9,10}\K\xE8...[\xFE\xFF](?=[\x40-\x4F][\x80-\x8F])&\x0F\x1F\x44\x00\x00&gs&appBinary&1.2.29.605&&Linux&x86_64&2'
+'re1&\xE8...[\xFE\xFF]\x4D\x8B.{1,2}\x4D\x85.\x75[\xA0-\xAF](?:\x48\x8D.{9,10}|\x48\x8D\x35.{4}\x48\x89\xE7)\K\xE8...[\xFE\xFF](?=[\x40-\x4F][\x80-\x8F])&\x0F\x1F\x44\x00\x00&gs&appBinary&1.2.29.605&&Linux&x86_64&2'
 're2&\x24\x24\x4D\x85\xE4\x75\xA9\x48\x8D\x35...\x01\x48\x8D\xBD.[\xFD-\xFF]\xFF\xFF\K\xE8....&\x0F\x1F\x44\x00\x00&gs&appBinary&1.2.29.605&&macOS&x86_64&2'
 're3&[\x10-\x1F]\x01\x00\x39.{0,4}\xE0\x03[\x10-\x1F]\xAA...[\x90-\x9F].[\x02\x03]\x40\xF9[\x70-\x7F]\xFD\xFF\xB5..\x00.\x21..\x91\xE0.[\x00-\x0F]\x91\K....(?=[\xF0-\xFF][\x00-\x0F]....\x00)&\x1F\x20\x03\xD5&gs&appBinary&1.2.29.605&&macOS&arm64&2'
 'searchFixLegacy&(typeName])&$1 || []&s&xpuiRoutesSearchJs&1.1.85.884&1.2.45.451'
