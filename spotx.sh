@@ -1510,11 +1510,38 @@ linux_working_dir() {
   }
 }
 
+linux_deb_download_progress() {
+  local event item percent message step=10 last=-1 format='%3d%%\n'
+  [[ -t 1 ]] && { step=1; format='\r%3d%%'; }
+  while IFS=: read -r event item percent message; do
+    [[ "${event}" == dlstatus && "${percent}" =~ ^([0-9]{1,3})(\.[0-9]+)?$ ]] || continue
+    percent=$((10#${BASH_REMATCH[1]}))
+    ((percent <= 100 && percent / step > last)) || continue
+    printf "${format}" "${percent}"
+    last=$((percent / step))
+  done
+  [[ -t 1 && "${last}" -ge 0 ]] && printf '\n'
+  return 0
+}
+
+linux_deb_download() (
+  cd "${debTempDir}" || exit 1
+  if [[ "${debug}" ]]; then
+    apt-get "${debAptOptions[@]}" download "spotify-client:amd64=${debVersion}"
+  else
+    printf '%s\n' 'Downloading Spotify...'
+    set -o pipefail
+    {
+      apt-get -q=2 -o APT::Status-Fd=3 "${debAptOptions[@]}" download "spotify-client:amd64=${debVersion}" 3>&1 >&4 | linux_deb_download_progress
+    } 4>&1
+  fi
+)
+
 linux_deb_install() {
   client_lock_acquire || exit 1
   sudo_check
   local protectedInstall='true' aptEnv=() aptFlags=() aptQuiet=()
-  [[ "${debug}" ]] || aptQuiet=(-q=1)
+  [[ "${debug}" ]] || aptQuiet=(-q=2)
   [[ "${nonInteractive}" ]] && {
     aptEnv=(DEBIAN_FRONTEND=noninteractive)
     aptFlags=(-o 'Dpkg::Options::=--force-confdef' -o 'Dpkg::Options::=--force-confold')
@@ -1523,7 +1550,7 @@ linux_deb_install() {
     echo -e "\n${red}Error:${clr} Failed to create temporary package directory.\n" >&2
     exit 1
   }
-  (cd "${debTempDir}" && apt-get "${aptQuiet[@]}" "${debAptOptions[@]}" download "spotify-client:amd64=${debVersion}") || {
+  linux_deb_download || {
     echo -e "\n${red}Error:${clr} Could not download the verified Spotify package.\n" >&2
     exit 1
   }
