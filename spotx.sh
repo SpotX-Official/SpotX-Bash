@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
-buildVer="1.3.12.2781.g1dd5c2566d12"
-rollbackVer="1.3.11.2657.gab535a3f4acc"
+buildVer="1.3.13.2972.g6a2b09afd11e"
+rollbackVer="1.3.12.2781.g1dd5c2566d12"
 
-latestB_X="689"
-latestB_A="689"
-rollbackB_X="563"
-rollbackB_A="563"
+latestB_X="777"
+latestB_A="777"
+rollbackB_X="689"
+rollbackB_A="689"
 
 clr='\033[0m'
 green='\033[0;32m'
@@ -62,45 +62,45 @@ show_help() {
 }
 
 latestA_X=$(printf "%s" \
-  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTg5MjM0ODQsIm5iZiI6" \
-  "MTc5NjMzMTQ4NCwicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gteDg2XzY0L3Nw" \
-  "b3RpZnktYXV0b3VwZGF0ZS0xLjMuMTIuMjc4MS5nMWRkNWMyNTY2ZDEyLTY4OS50" \
-  "YnoifQ.k-fwSCl9ZRPQ4crGnsu3L1ZzDTpeFUbhj2pVnGS4-M_KlwfImfBsv3tTa" \
-  "YTiUZNZdZ2Jf9yEcg2quy8cIW63aGpaOJ3mw6rhkw47EOUqXGmGtq-ZRlCy21KoQ" \
-  "DWcS3Lnkw8Y-RC4AdpKYZj4TRVv9Fq5r-RJNCojGQpnfnLL3UulKmYzWlPCa-BVT" \
-  "EoYLzuX4Rw-IKk4hARqF7bFe_VDZjoj4Lg2SaZC0WsZhw2iQZlvS0nNki8FX-YyN" \
-  "SY5gJ79PtOO6db7ejr0v9V1DyWtDWKWn95aBBBLcCbWmlp0SetBSvBUpi6wiJIgC" \
-  "sV1Qiqj2aBZ9LP0Zp5feYJZbH9Qyg")
+  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTk0MjU2ODQsIm5iZiI6" \
+  "MTc5NjgzMzY4NCwicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gteDg2XzY0L3Nw" \
+  "b3RpZnktYXV0b3VwZGF0ZS0xLjMuMTMuMjk3Mi5nNmEyYjA5YWZkMTFlLTc3Ny50" \
+  "YnoifQ.CaKg1MIPoW36lBLR2nZqMZ6FgKp2p8ie9uQKP7G7sc6GrLpQTImdTKN4m" \
+  "3RsQnixZPWK13r7W8Zk2K295iGBLW8NIjLBOhAEAxhFTRhWp6LGTNv1mMz26FFol" \
+  "gCf9GDq_9zunAPpFKIKHogFl9BprOqEoswYuykw0RelCnGlF2IDWz1DoqCL3GmEb" \
+  "u0zSkFrNA_WnX2q8UgKZ0Wdfwk1lUsKEBYpeUTdSuftBIobp_wZ5hkfD0tSN9FzL" \
+  "5w8okVnlkeThwUp3E7T2LMyX25pWtOv57giNjvx1cZbDszqsQJFN7bYkSJ7Lcsjt" \
+  "THQovR740Be-U65YIKDGbycWyroqg")
 latestA_A=$(printf "%s" \
-  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTg5MjM0ODMsIm5iZiI6" \
-  "MTc5NjMzMTQ4MywicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gtYXJtNjQvc3Bv" \
-  "dGlmeS1hdXRvdXBkYXRlLTEuMy4xMi4yNzgxLmcxZGQ1YzI1NjZkMTItNjg5LnRi" \
-  "eiJ9.I6jUrF-PU9nkzxQPjgOF08IhkdBEI8o3yb0I09XMIsVv5m9Dz37Kx6nfHXP" \
-  "WILmEdPEwBPd4Fa9Weqb_2CxJaLqW6BZe0EDkvkXoIpeBJaXv_5ZVXc8Pl1RMpTY" \
-  "FhVyGrD-hCMU9H-MAIVRnJtZJkl0troROCoQIN3hKFfP9kZEhC3qrhW8TTwOCOX8" \
-  "0SgWL77CgQ_XWDHJTzZnF-BvzVYhJ7rZrq6xB0bI23ARktAjlIe3SNtgAUDYIFiB" \
-  "XXnnj81mF3vZvy6woX1GJeuRUoZKL_IiV3cs_v3EmG8kawLpBqrgykQ3dhU8MwVA" \
-  "F16-_xa--KY6BsD964qYAuX6X4Q")
+  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTk0MjU2ODMsIm5iZiI6" \
+  "MTc5NjgzMzY4MywicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gtYXJtNjQvc3Bv" \
+  "dGlmeS1hdXRvdXBkYXRlLTEuMy4xMy4yOTcyLmc2YTJiMDlhZmQxMWUtNzc3LnRi" \
+  "eiJ9.ln4DevMBpnimHtxvR_VdHyNYpI9DTLpAEj9cIKh1gjKKQul3zCQacikTvOt" \
+  "F5e6ksPFSEDoJXfTlx-daOkE1LSlitE9zweOx9GIGDKw2Z_DWcSNQr1bGCg26ejg" \
+  "y14iTHzKNflyMKdm7QMsX-KXD7NakQzt0xyl7L26CN8T-UG1j-MOvD8f5rUwN7Dk" \
+  "B-WfAr_RvZjFOcx5KkC1xkKG3yR4ukigSe0I-KwUIXJOxsb3OTxqPmFE3IXZceQR" \
+  "f5SaxRE-yUCSBl7B785bW7sj6Zmnzqb0PTcoO0GcfVfTAQ6KpxkGOmxuiW4HJslo" \
+  "dZgmoWILwBmIPHk2K6sJAY86HoQ")
 rollbackA_X=$(printf "%s" \
-  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTg4Nzg0ODQsIm5iZiI6" \
-  "MTc5NjI4NjQ4NCwicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gteDg2XzY0L3Nw" \
-  "b3RpZnktYXV0b3VwZGF0ZS0xLjMuMTEuMjY1Ny5nYWI1MzVhM2Y0YWNjLTU2My50" \
-  "YnoifQ.TmRa7FGFzGmJ6RgnRHuBcyIMUYaoZ3CcP4vlxCjF5nQVKrHGLfmYQ_uKO" \
-  "jWZkxpgu2A8-OVaFSY6y9cIyecbAvvRyjnvB4P391Uv25wtVw5eRvWM729_KXSw0" \
-  "I3P72FlbYWJyVxZrDjHgWal0ZbPjhbC4oRFNgjT3xngkpbIwi6ZgtISE_kGCKQoz" \
-  "aEKfaxsMcwU5v_9HsOlwDH9OJRkcAgaG4-yU7PyC9onyHVE2PA9FsYzPVDzbEjtp" \
-  "yY_P5B-RbGzjBpQm7S7RumqXFcDLtggffiqJLrRfvfBrtweoS9N9Ekjcm8LvwapY" \
-  "FnqbstlJjqZRZ-10J5QCt8UmALZ1g")
+  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTk0MDIyODQsIm5iZiI6" \
+  "MTc5NjgxMDI4NCwicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gteDg2XzY0L3Nw" \
+  "b3RpZnktYXV0b3VwZGF0ZS0xLjMuMTIuMjc4MS5nMWRkNWMyNTY2ZDEyLTY4OS50" \
+  "YnoifQ.bXg7xRms-ZAiByWSHuk7-bn9d0prluOf5-1kZvAb9xY_s5xAKdWn-FQqd" \
+  "vxV81pWq1QKxeeBYy5MiI2AduB7jD5p2qPDE9xyBmzrrtAyOcw2LiQdQsttf7MoV" \
+  "4MxDbLCnnUPcQ0dRzyepWZmDM1U9neVs0kiDmx07Ya8Dl6t9MgRJDiZYvo-Rxhww" \
+  "HAJT0ITiTiall-1mhnrrq85mDApfFHi_khutVP6t6ozcv3meJx-c3cJxJlBy1gcX" \
+  "IgbAHxbi9HV0oZBVRkQUhKDlHOp2B9kHhq2wYe875AJyEfhE6jHsolyPQPcOWhEW" \
+  "PjiLKcBfq1Xhpg12TrNBcpsoDnLfQ")
 rollbackA_A=$(printf "%s" \
-  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTg4Nzg0ODMsIm5iZiI6" \
-  "MTc5NjI4NjQ4MywicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gtYXJtNjQvc3Bv" \
-  "dGlmeS1hdXRvdXBkYXRlLTEuMy4xMS4yNjU3LmdhYjUzNWEzZjRhY2MtNTYzLnRi" \
-  "eiJ9.OEMZ1BvuOBo2MrvhVXHgpfd-fDi61I_DZQnhvhW36BbpDSwJfZGQUQ4B84R" \
-  "f2AxSaunqhG6vVI1gCNPuLjNE8g7Va12vFV_rg6W5VpmVsqe78uzHpD1za0rmHQj" \
-  "1-y29dhgX4hzteddfOxXkJoCSAlTQ-WdORK3mhH4JBddhlniqP99TdcQMKhyNfOS" \
-  "P7B5ezpLeU_rlk6U4RIPcdwUw6AWlNQnihy1CuplcTCo4E8mV_mDg9CpjKywMYcT" \
-  "GmWizmUZCU4Z39jJx9Lk_n_RHUg-dJauRCar-Y4poHLipMRR16nqRjh3M3JBUqzj" \
-  "Aha9YiJPGwBOM9sNDxJzdGSM6TA")
+  "eyJpc3MiOiJzY2RuLXVybC1zaWduZXIiLCJleHAiOjE3OTk0MDIyODMsIm5iZiI6" \
+  "MTc5NjgxMDI4MywicGF0aCI6Ii91cGdyYWRlL2NsaWVudC9vc3gtYXJtNjQvc3Bv" \
+  "dGlmeS1hdXRvdXBkYXRlLTEuMy4xMi4yNzgxLmcxZGQ1YzI1NjZkMTItNjg5LnRi" \
+  "eiJ9.EXy2SKg2i71M6kgGEncy_4aPf22i3tpB2OLnN_mpbTx9iN40e5PYHAJno9j" \
+  "Y5g6vT38q0UEsjuUF1tpMkh1ygNNHhHD1vrMtcsZfdkd4IqbKpy94PBLqqUHFK0M" \
+  "hQBQKKxnGaWgNR3fF1_QZ2vvCNqcyAbGAnsTadVPKgxtyEZVkqx5VqtMPgNygfmG" \
+  "b2lQsqtk3WvTkUu-xN8_kioY0cSJtzbpmYSrpmb-5Zg86WYGqZZ8r7rPVJCVNh-m" \
+  "XATPKyFx3IkQVla_cd4_fZ-C1-wr97BUFWzt33Q0w6hXfOcf2j3O0ki6C4RxTtcd" \
+  "c-WmYvOXcaPqHIOk4-yPcr0BnQQ")
 
 unsupportedInstallOption=''
 while getopts ':BcdefF:hilopP:SvV-:' flag; do
@@ -2036,7 +2036,7 @@ run_finish() {
 
 hideDLIcon=' .BKsbV2Xl786X9a09XROH, .GWCBhKJqeZal3n5tCQwl, .pX3IkLhEry0wVfiU, .IOXdOZpz_OhQUj2M3A0e, .H4wKIFS5E53g0kbGgIwJ {display:none}'
 hideDLMenu=' :is(.pzkhLqffqF_4hucrVVQA, .egE6UQjF_UUoCzvMxREj, .Y98_oiegQgSpY_o7hoKG, .tT_JypfxNakuY1jHgyBN, .zVA1h9TUy8QQBogj, .l7XabbfpobRNm8SpemYx)[role=menuitemcheckbox] {display:none}'
-hideDLQual=' :is(.weV_qxFz4gF5sPotO10y, .BMtRRwqaJD_95vJFMFD0, .eguwzH_QWTBXry7hiNj3, .qV_CxbowaNkMarye, .Z6yfNoSJ6OjiEBGI5Osr, .pbdjJ8dUPVRT6_BleGKi):has([for="desktop.settings.downloadQuality"]) {display: none}'
+hideDLQual=' :is(.weV_qxFz4gF5sPotO10y, .BMtRRwqaJD_95vJFMFD0, .eguwzH_QWTBXry7hiNj3, .qV_CxbowaNkMarye, .Z6yfNoSJ6OjiEBGI5Osr, .pbdjJ8dUPVRT6_BleGKi):has([for="desktop.settings.downloadQuality"], select[id="desktop.settings.downloadQuality"]) {display: none}'
 hideSubfeed=' .cj6vRk3nFAi80HSVqX91, .c8Z2jJUocJTdV9g741cp, .x_HLN829yDsvJDgl, .g8bL3bGxc63nO5u9gY7g, .w2WpffC3sNc7GAWa4JVW {display:none}'
 hideVeryHigh=' #desktop\.settings\.streamingQuality>option:nth-child(5) {display:none}'
 lyricsBackgroundNew=' .FUYNhisXTCmbzt9IDxnT,\n .tr8V5eHsUaIkOYVw7eSG,\n .hW9km7ku6_iggdWDR_Lg,\n .lofIAg8Ixko3mfBrbfej,\n .bbJIIopLxggQmv5x,\n .Li269NgzkU2gI4KOP9sM,\n .I2WIloMMjsBeMaIS8H3v,\n .McI3hD7aCfpq015LJa6X,\n .gpDSOimnzH4zTJmE7UR5,\n .dh4zyndPBN0gul_w,\n .zboE1ICtt8SJrJQEVHTf,\n .bqldaBkacR41KxR2Z0jY,\n .bm5I7yGVN8NXt6vH9eiC,\n .DR40wFCkq02MAMDVavbQ {\n \t--lyrics-color-active: #C8C8C8 !important;\n \t--lyrics-color-inactive: #575757 !important;\n \t--lyrics-color-passed: #575757 !important;\n \t--lyrics-color-background: #121212 !important;\n }'
@@ -2081,7 +2081,7 @@ devEx=(
 'dev1&(?:\xBE\x48\x26\x2A\x00.{20,40}?|[\x00\xFF][\x00\xFF]\x48\xB8\x65\x76\x65\x6C.{4}\x48.{36,50}?)\K(?<!\xE8)\xE8.{4}(?=(?:\x89[\xC0-\xC7].{20,100}\x83[\xE0-\xE7]\x02|\x41\x89[\xC0-\xC7].{20,100}\x41\x83[\xE0-\xE7]\x02))&\xB8\x03\x00\x00\x00&gs&appBinary&1.1.84.716&1.3.11.9999&&x86_64&1'
 'dev1B&(?:\x41\xB4\x01)?\xEB\x02\x31\xC0\K\x41\x83([\xE0-\xE7])\x02\x41\xD1([\xE8-\xEF])(?=\x41\x08([\xC0-\xC7])\x41\x0F\xB6(?|([\xF8-\xFF])\x83\xE7\x01|([\xE8-\xEF])\x89\xEF\xE8.{4}\x89\xAC\x24.{4}\x40\x80\xFD\x01))(?(?{my $r=ord($1)%8; $r==ord($2)%8 and $r==ord($3)%8 and $r==ord($4)%8})|(?!))&"\x41" . chr(0xB8 + ord($1)%8) . "\x01\x00\x00\x00\x90"&es&appBinary&1.3.12.2781&&&x86_64&1'
 'dev2&\xF8\xFF[\x37\x77\xB7\xF7][\x06-\x0F\x10-\x19]\x39\xFF.[\x00-\x04]\xB9\xE1[\x03\x43\x83\xC3][\x06-\x0F\x10-\x19]\x91\xE2.[\x02-\x0F\x13]\x91.{0,4}\K...[\x94\x97](?=[\xF0-\xFF]\x03)&\x60\x00\x80\xD2&s&appBinary&1.1.84.716&1.3.11.2657&macOS&arm64&1'
-'dev2B&\xE8\x1F\x40\xB9\xE8\xFE\xFF\x35\x00\x00\x80\x52\K\x88\x02\x1F\x12(?=\x15\x04\x48\x2A\xA0\x02\x00\x12...[\x94-\x97]\xF5\x00\x00\x36)&\x48\x00\x80\x52&s&appBinary&1.3.12.2781&&macOS&arm64&1'
+'dev2B&([\xE0-\xFE].[\x40-\x7F]\xB9)(..[\x80-\xFF]\x35)\x00\x00\x80\x52\K(.[\x00-\x03]\x1F\x12)(?=([\x01-\x1E]\x04[\x41-\x5E]\x2A)([\x00\x20\x40\x60\x80\xA0\xC0\xE0][\x00-\x03]\x00\x12)...[\x94-\x97](..[\x00-\x07]\x36))(?(?{my $r=ord($4)%32; ord(substr($1,1))%4==3 and ord($1)%32==ord($2)%32 and ord($3)%32==ord(substr($4,2))%32 and $r==(unpack("v",$5)>>5)%32 and $r==ord($6)%32})|(?!))&pack("V",0x52800040+ord($3)%32)&es&appBinary&1.3.12.2781&&macOS&arm64&1'
 'devDebug&(return ).{1,3}(\?(?:.{1,4}createElement|\(.{1,7}.jsxs\)))(\(.{3,7}\{displayText:"Debug Tools"(?:,children.{3,8}jsx\)|},.\.createElement))(\(.{4,6}role.*?Debug Window".*?\))(.*?Locales.{3,8})(:null)&$1true$2$4$6&&xpuiJs&1.1.92.644&1.2.59.518'
 'enableDebugTools&debug tools and features for employees",default:\K!1&true&s&xpuiJs&1.2.60.564'
 )
@@ -2357,7 +2357,7 @@ expEx=(
 'enableTogglePlaylistColumns&ability to toggle playlist column visibility",default:\K!1&true&s&xpuiJs&1.2.17.832&1.2.66.447'
 'enableTracklistColumnsSorting&column reordering functionality in tracklists",default:\K!1&true&s&xpuiJs&1.2.69.448&1.2.96.518'
 'enableTracklistColumnsV2&identity-keyed tracklist columns, layout, and reordering",default:\K!1&true&s&xpuiJs&1.2.97.250'
-'enableTranscriptTextSelection&text selection and copy in episode transcripts on desktop",default:\K!.(?=})&true&s&xpuiJs&1.2.95.200'
+'enableTranscriptTextSelection&text selection and copy in episode transcripts on desktop",default:\K!.(?=})&true&s&xpuiJs&1.2.95.200&1.3.12.9999'
 'enableUserCommentsForEpisodes&user comments for podcast episodes",default:\K!1&true&s&xpuiJs&1.2.49.439'
 'enableUserCreatedArtwork&user created artworks for playlists",default:\K!1&true&s&xpuiJs&1.2.34.783&1.2.40.599'
 'enableUserProfileEdit&editing of user.s own profile in Web Player and DesktopX",default:\K!1&true&s&xpuiJs&1.1.87.612&1.2.25.1011'

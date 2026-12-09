@@ -12,7 +12,7 @@
 <center>
     <h4 align="center">Adblock for the Spotify desktop client on Linux & macOS</h4>
     <p align="center">
-        <strong>Latest supported version:</strong> 1.3.12.2781.g1dd5c2566d12
+        <strong>Latest supported version:</strong> 1.3.13.2972.g6a2b09afd11e
     </p> 
 </center>
 
