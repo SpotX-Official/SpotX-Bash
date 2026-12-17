@@ -12,7 +12,7 @@
 <center>
     <h4 align="center">Adblock for the Spotify desktop client on Linux & macOS</h4>
     <p align="center">
-        <strong>Latest supported version:</strong> 1.3.13.2972.g6a2b09afd11e
+        <strong>Latest supported version:</strong> 1.3.14.3042.gfdd7fef95d9f
     </p> 
 </center>
 
@@ -25,8 +25,7 @@
 - Hide audiobooks, episodes & podcasts on home screen
 - Block automatic updates (macOS)
 - Install latest desktop client versions on macOS 13+ and APT-based Linux distros
-- Supports the x86_64 Spotify client on Linux and compatible clients on OS X/macOS 10.11+
-- Older macOS releases require a compatible Spotify client installed manually; see the [version timeline](https://github.com/SpotX-Official/SpotX-Bash/wiki/Spotify-Desktop-Client-Version-Timeline).
+- Supports the x86_64 Spotify client on Linux and [compatible clients](https://github.com/SpotX-Official/SpotX-Bash/wiki/Spotify-Desktop-Client-Version-Timeline) on OS X/macOS 10.11+
 
 ### Usage:
 
@@ -140,6 +139,10 @@ If your installed client is newer than the supported build, `--installmac` repla
 curl -sSL https://spotx-official.github.io/run.sh | bash -s -- --noninteractive --installmac
 ```
 </details>
+
+### Maintainer:
+
+- [jetfir3](https://github.com/jetfir3) - Creator and maintainer of SpotX-Bash
 
 ### Thanks:
 
