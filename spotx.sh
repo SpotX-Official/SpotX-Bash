@@ -1990,6 +1990,86 @@ run_patches() {
   }
 }
 
+spicy_apps() {
+  local result='skipped (plain xpui.js)'
+  if [[ "${xpuiJs}" == "${xpuiSnapshotJs}" ]]; then
+    result=$(perl -e '
+      use strict;
+      use warnings;
+      sub skip_apps { print "skipped ($_[0])"; exit 0 }
+      my ($file, $temp) = @ARGV;
+      open my $in, "<:raw", $file or exit 1;
+      my $size = -s $in // exit 1;
+      my $mode = (stat $in)[2] // exit 1;
+      my $read = read($in, $_, $size);
+      defined $read && $read == $size && close $in or exit 1;
+      skip_apps("unexpanded snapshot") unless /\Avar __webpack_modules__=\{/;
+      skip_apps("existing hooks") if /spotxCompat|spicetify-routes-/;
+      my $end = index($_, "\n//# sourceMappingURL=xpui-modules.js.map");
+      skip_apps("missing module boundary") if $end < 0;
+      my $id = qr/[A-Za-z_\$][\w\$]*/;
+      my $num = qr/(?:\d+|"\d+")/;
+      my (@nav, @lazy, @route);
+      while (/[,{]id:"global-nav-bar","data-testid":"global-nav-bar",children:\[/g) {
+        my $start = pos;
+        my $bar = substr($_, $start, 650);
+        while ($bar =~ m~ \(0,($id)\.jsxs\)\($id,\{children:\[
+          $id\?\(0,\1\.jsx\)\($id,\{\}\):\(0,\1\.jsx\)\($id,\{\}\),
+          \(0,\1\.jsx\)\($id,\{className:$id\}\) (?=\]\}\)) ~gx) {
+          push @nav, [$start + pos($bar), $1];
+        }
+      }
+      while (m~ ,$id=($id)\.lazy\(async\(\)=>await\ Promise\.all\(\[
+        ($id)\.e\($num\)(?:,\2\.e\($num\))*\]\)\.then\(\2\.bind\(\2,$num\)\)
+        \.then\(($id)=>\(\{default:\3\.RootDialogs\}\)\)\) ~gx) {
+        push @lazy, [$-[0], $1, $2];
+      }
+      while (m~ ,\K\(0,($id)\.jsx\)\(($id\.$id),\{path:"/settings",element:
+        \(0,\1\.jsx\)\($id\.$id,\{to:"/"\}\)\}\)(?=,) ~gx) {
+        push @route, [$-[0], $1, $2];
+      }
+      printf "nav=%d lazy=%d route=%d ", scalar @nav, scalar @lazy, scalar @route;
+      skip_apps("expected one of each") unless @nav == 1 && @lazy == 1 && @route == 1;
+      my ($links, $view) = @{$nav[0]};
+      my ($init, $react, $req) = @{$lazy[0]};
+      my ($routes, $jsx, $type) = @{$route[0]};
+      skip_apps("outside module table") if $routes >= $end;
+      skip_apps("unexpected order") unless $links < $init && $init < $routes;
+      skip_apps("JSX mismatch") unless $view eq $jsx;
+      my $loader;
+      while (/[,{]\d+\((?:$id(?:,$id(?:,($id))?)?)?\)\{/g) {
+        last if $-[0] > $routes;
+        skip_apps("different modules") if $-[0] >= $links;
+        $loader = $1;
+      }
+      skip_apps("loader mismatch") unless defined $loader && $loader eq $req;
+      sub aliases {
+        my ($first, $second, @vars) = @_;
+        for (@vars) { $_ .= "_" while $_ eq $first || $_ eq $second }
+        return @vars;
+      }
+      my ($api, $list, $name, $chunk) = aliases($react, $req, qw(a b name chunk));
+      my ($path, $app) = aliases($jsx, (split /\./, $type)[0], qw(path app));
+      my $key = $path eq "path" ? $path : "path:$path";
+      my $apps = qq~,spotxCompat=(()=>{const $api=globalThis.Spicetify,$list=$api?.Config?.custom_apps;~ .
+        qq~if(!Array.isArray($list)||!$list.length||typeof $api._renderNavLinks!=="function"||typeof $api.Events?.webpackLoaded?.on!=="function"||~ .
+        q~!document.querySelector("script[src=\"/xpui-modules.js\"]+script[src=\"/xpui-snapshot.js\"]"))return null;~ .
+        qq~return {links:()=>$api._renderNavLinks($list,true),apps:$list.map($name=>{const $chunk="spicetify-routes-"+$name;~ .
+        qq~return ["/"+$name+"/*",$react.lazy(()=>new Promise(r=>$api.Events.webpackLoaded.on(r)).then(()=>$req.e($chunk)).then(()=>$req($chunk)))]})}})()~;
+      substr($_, $routes, 0) = qq~...(spotxCompat?spotxCompat.apps.map(([$path,$app])=>(0,$jsx.jsx)($type,{$key,pathV6:$path,element:(0,$jsx.jsx)($app,{})},$path)):[]),~;
+      substr($_, $init, 0) = $apps;
+      substr($_, $links, 0) = q~,...(spotxCompat?[spotxCompat.links()]:[])~;
+      open my $out, ">:raw", $temp or exit 1;
+      print {$out} $_ or exit 1;
+      close $out or exit 1;
+      chmod($mode & 0777, $temp) && rename($temp, $file) or exit 1;
+      print "module=ok applied";
+    ' "${xpuiJs}" "${spaTempDir}/xpui-snapshot.js") || result='skipped (processing error)'
+  fi
+  [[ "${debug:-}" && "${devMode:-}" && "${t:-}" ]] && printf 'spicyApps %s\n' "${result}"
+  return 0
+}
+
 run_finish() {
   local spaTemp
   spaTempDir=$(mktemp -d "${xpuiPath}/.spotx-spa.XXXXXXXX") || {
@@ -1999,6 +2079,7 @@ run_finish() {
     exit 1
   }
   spaTemp="${spaTempDir}/xpui.spa"
+  spicy_apps
   printf '\n//# SpotX was here\n' >> "${xpuiJs}" &&
     (cd "${xpuiDir}" && zip -qq -r "${spaTemp}" .) &&
     unzip -tqq "${spaTemp}" &&
